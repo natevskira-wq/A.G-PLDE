@@ -1305,6 +1305,14 @@
                 btn.appendChild(relearn);
             }
             elements.container.appendChild(btn);
+            if (canEditPath(appState.currentPath)) {
+                const tools = document.createElement('div');
+                tools.style.cssText = 'margin:-10px 0 10px; text-align:right;';
+                const mk = (label, fn) => { const a = document.createElement('span'); a.className = 'tiny-link'; a.style.marginLeft = '14px'; a.innerText = label; a.onclick = fn; tools.appendChild(a); };
+                if (appState.currentBranches.length > 1) mk('⇄ MOVE', () => moveLesson(lesson));
+                mk('🗑 DELETE', () => deleteLesson(lesson));
+                elements.container.appendChild(tools);
+            }
         });
         appendBranchTools();
     }
@@ -1353,16 +1361,6 @@
     }
 
     function renderHome() {
-        const old = document.getElementById('studio-btn');
-        if (old) old.remove();
-        if (['admin', 'creator'].includes(appState.userRole)) {
-            const btn = document.createElement('button');
-            btn.id = 'studio-btn';
-            btn.className = 'settings-btn creator-btn';
-            btn.innerText = '🛠️ LESSON STUDIO';
-            btn.onclick = () => window.open('https://natevskira-wq.github.io/PLDE-Lesson-Generator/', '_blank');
-            elements.homeHeader.appendChild(btn);
-        }
         elements.myPaths.innerHTML = '';
         if (appState.paths.length === 0) {
             elements.myPaths.innerHTML = `<div style="padding:25px; margin-top:15px; text-align:center; border:3px dashed #ccc;">
@@ -1441,6 +1439,10 @@
                 rn.className = 'tiny-link'; rn.innerText = '✎ RENAME';
                 rn.onclick = (e) => { e.stopPropagation(); renameBranch(b); };
                 btn.appendChild(rn);
+                const del = document.createElement('span');
+                del.className = 'tiny-link'; del.style.marginLeft = '14px'; del.innerText = '🗑 DELETE';
+                del.onclick = (e) => { e.stopPropagation(); deleteBranch(b, lessons.length); };
+                btn.appendChild(del);
             }
             btn.onclick = () => canLearn ? openBranch(b) : alert('Add this path to your paths to start learning it.');
             elements.branchesContainer.appendChild(btn);
@@ -1478,38 +1480,6 @@
         ai.innerText = '✨ CREATE LESSON WITH AI';
         ai.onclick = openAiMaker;
         elements.container.appendChild(ai);
-        const btn = document.createElement('button');
-        btn.style.cssText = 'width:100%; margin:15px 0 0;';
-        btn.innerText = '＋ ADD EXISTING LESSONS';
-        btn.onclick = showLooseLessons;
-        elements.container.appendChild(btn);
-    }
-
-    async function showLooseLessons() {
-        elements.container.innerHTML = 'LOADING...';
-        const { data } = await supabaseClient.from('lessons').select('id,title,owner_code,content').is('branch_id', null);
-        const loose = (data || []).filter(l => !l.owner_code || l.owner_code === appState.accessCode);
-        elements.container.innerHTML = `<div style="margin:10px 0; color:#666;">Lessons that are not in any branch yet (for example, new ones from the Lesson Studio). Tap one to add it to <strong>${esc(appState.currentBranch.title)}</strong>.</div>`;
-        if (loose.length === 0) elements.container.innerHTML += `<div style="padding:25px; text-align:center; border:3px dashed #ccc;">Nothing to add.</div>`;
-        loose.forEach(l => {
-            const c = (typeof l.content === 'string') ? JSON.parse(l.content) : l.content;
-            const b = document.createElement('button');
-            b.className = 'lesson-btn path-card';
-            b.innerHTML = `<strong>${esc(l.title)}</strong><span class="path-sub">${esc(c?.meta?.level || '')} · ${(c?.links || []).length} items</span>`;
-            b.onclick = async () => {
-                b.disabled = true;
-                const nextSeq = Math.max(0, ...appState.lessons.map(x => x.sequence ?? 0), ...appState.pathLessons.filter(x => x.branch_id === appState.currentBranch.id).map(x => x.sequence ?? 0)) + 1;
-                await supabaseClient.from('lessons').update({ branch_id: appState.currentBranch.id, sequence: nextSeq }).eq('id', l.id);
-                b.remove();
-                appState.pathLessons.push({ id: l.id, branch_id: appState.currentBranch.id, title: l.title, sequence: nextSeq });
-            };
-            elements.container.appendChild(b);
-        });
-        const done = document.createElement('button');
-        done.style.cssText = 'width:100%; margin:15px 0 0; background:black; color:white;';
-        done.innerText = '✓ DONE';
-        done.onclick = fetchBranchLessons;
-        elements.container.appendChild(done);
     }
 
     function openPathForm(path = null, note = '') {
@@ -1563,7 +1533,10 @@
 
     async function deletePath() {
         const p = appState.editingPath;
-        if (!p || !confirm(`Delete the path "${p.title}"?\n\nIts lessons are not deleted. They move to "Add existing lessons".`)) return;
+        if (!p || !confirm(`Delete the path "${p.title}" with all its branches and lessons?\n\nThis cannot be undone.`)) return;
+        const { data: bs } = await supabaseClient.from('branches').select('id').eq('path_id', p.id);
+        const ids = (bs || []).map(b => b.id);
+        if (ids.length) await supabaseClient.from('lessons').delete().in('branch_id', ids);
         await supabaseClient.from('paths').delete().eq('id', p.id);
         await loadHome();
         history.replaceState({ view: 'home-view' }, '', '#home');
@@ -1576,6 +1549,43 @@
         if (!title) return;
         await supabaseClient.from('branches').insert([{ path_id: appState.currentPath.id, title, position: appState.currentBranches.length }]);
         await openPath(appState.currentPath, { noNav: true });
+    }
+
+    async function deleteBranch(b, lessonCount) {
+        const msg = lessonCount
+            ? `Delete the branch "${b.title}" and its ${lessonCount} lesson${lessonCount === 1 ? '' : 's'}?\n\nThis cannot be undone.`
+            : `Delete the empty branch "${b.title}"?`;
+        if (!confirm(msg)) return;
+        try {
+            const { error: le } = await supabaseClient.from('lessons').delete().eq('branch_id', b.id);
+            if (le) throw le;
+            const { error: be } = await supabaseClient.from('branches').delete().eq('id', b.id);
+            if (be) throw be;
+        } catch (e) { alert('Could not delete: ' + (e.message || e)); }
+        await openPath(appState.currentPath, { noNav: true });
+    }
+
+    async function deleteLesson(lesson) {
+        if (!confirm(`Delete the lesson "${lesson.title}"?\n\nThis cannot be undone.`)) return;
+        const { error } = await supabaseClient.from('lessons').delete().eq('id', lesson.id);
+        if (error) { alert('Could not delete: ' + error.message); return; }
+        appState.pathLessons = appState.pathLessons.filter(l => l.id !== lesson.id);
+        await fetchBranchLessons();
+    }
+
+    async function moveLesson(lesson) {
+        const others = appState.currentBranches.filter(b => b.id !== appState.currentBranch.id);
+        const pick = prompt(`Move "${lesson.title}" to which branch?\n\n` + others.map((b, i) => `${i + 1}. ${b.title}`).join('\n') + '\n\nType the number:');
+        const target = others[Number(pick) - 1];
+        if (!target) return;
+        const { data } = await supabaseClient.from('lessons').select('sequence').eq('branch_id', target.id);
+        const nextSeq = Math.max(0, ...(data || []).map(x => x.sequence ?? 0)) + 1;
+        const { error } = await supabaseClient.from('lessons').update({ branch_id: target.id, sequence: nextSeq }).eq('id', lesson.id);
+        if (error) { alert('Could not move: ' + error.message); return; }
+        const pl = appState.pathLessons.find(l => l.id === lesson.id);
+        if (pl) { pl.branch_id = target.id; pl.sequence = nextSeq; }
+        await fetchBranchLessons();
+        elements.status.innerText = `✓ MOVED TO ${target.title.toUpperCase()}`;
     }
 
     async function renameBranch(b) {
