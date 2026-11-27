@@ -170,6 +170,11 @@
         .form-help { font-size: 13px; color: #666; margin-bottom: 6px; }
         textarea, input[type="date"] { width: 100%; box-sizing: border-box; font-family: monospace; font-size: 16px; padding: 12px; border: var(--border); border-radius: 0; background: white; }
         textarea { min-height: 80px; }
+        .ai-item { border: var(--border); padding: 12px; margin: 15px 0; }
+        .ai-item .ai-item-head { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 6px; }
+        .ai-item label { display: block; font-size: 12px; font-weight: bold; color: #666; margin: 8px 0 2px; text-transform: uppercase; }
+        .ai-item input[type="text"], .ai-item textarea { font-size: 16px; padding: 8px; min-height: 0; }
+        .ai-item .ai-wrong { display: flex; gap: 6px; }
 
         .score-badge { float: right; font-size: 14px; background: black; color: white; padding: 2px 6px; }
         .badge-green { background: #00aa00 !important; }
@@ -384,6 +389,58 @@
         <div id="path-actions" class="row-actions"></div>
         <h2 class="section-title">BRANCHES</h2>
         <div id="branches-container"></div>
+    </div>
+
+    <!-- AI LESSON MAKER -->
+    <div id="ai-view" class="view">
+        <div class="header-bar">
+            <button id="ai-back-btn" class="settings-btn">← BRANCH</button>
+        </div>
+        <h1 style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px;">✨ New lesson with AI</h1>
+        <div id="ai-branch-note" class="form-help"></div>
+        <div id="ai-form">
+            <label class="form-label" for="ai-topic">What should this lesson teach?</label>
+            <textarea id="ai-topic" placeholder="e.g. The Excel functions I need to clean a messy sales sheet"></textarea>
+            <label class="form-label" for="ai-sources">Step 3 · Your sources (optional)</label>
+            <div class="form-help">Paste notes, an article or a chapter. Two or three good sources beat twenty. The AI builds the lesson only from what you paste.</div>
+            <textarea id="ai-sources" style="min-height: 140px;"></textarea>
+            <label class="form-label" for="ai-mode">Kind of lesson</label>
+            <select id="ai-mode">
+                <option value="general">Knowledge or skill</option>
+                <option value="language">Language</option>
+            </select>
+            <div id="ai-general-opts">
+                <label class="form-label" for="ai-content-lang">Lesson language</label>
+                <select id="ai-content-lang"></select>
+            </div>
+            <div id="ai-language-opts" style="display: none;">
+                <label class="form-label" for="ai-native">I speak</label>
+                <select id="ai-native"></select>
+                <label class="form-label" for="ai-target">I am learning</label>
+                <select id="ai-target"></select>
+                <label class="form-label" for="ai-level">Level</label>
+                <select id="ai-level">
+                    <option>A1</option><option>A2</option><option>B1</option><option selected>B2</option><option>C1</option><option>C2</option>
+                </select>
+            </div>
+            <label class="form-label" for="ai-count">Number of items</label>
+            <select id="ai-count">
+                <option>5</option><option>8</option><option selected>10</option><option>12</option><option>15</option>
+            </select>
+            <button id="ai-generate" style="width: 100%; margin: 25px 0 0; background: black; color: white;">✨ GENERATE</button>
+            <div id="ai-status" style="margin-top: 12px; font-weight: bold;"></div>
+        </div>
+        <div id="ai-preview" style="display: none;">
+            <label class="form-label" for="ai-title">Lesson title</label>
+            <input type="text" id="ai-title">
+            <div class="form-help" style="margin-top: 10px;">Check every item and fix anything wrong before you save. You will memorise exactly what is here.</div>
+            <div id="ai-items"></div>
+            <button id="ai-add-item" style="width: 100%; margin: 10px 0 0;">＋ ADD ITEM</button>
+            <div class="row-actions" style="margin-top: 20px;">
+                <button id="ai-redo">↻ START OVER</button>
+                <button id="ai-save" style="background: black; color: white;">SAVE TO BRANCH</button>
+            </div>
+        </div>
     </div>
 
     <!-- PATH FORM -->
@@ -679,6 +736,7 @@
         // PATHS
         paths: [], library: [], currentPath: null, currentBranches: [], pathLessons: [],
         currentBranch: null, pendingShare: null, editingPath: null,
+        aiDraft: null, aiBusy: false,
         // REVIEW MODE (recall only, no rereading)
         inReviewMode: false, reviewQueue: [], reviewIndex: 0,
         reviewMissed: [], reviewRequeued: [], reviewWasDue: false,
@@ -873,6 +931,10 @@
 
     // BACK BUTTON GUARD
     window.onpopstate = (event) => {
+        if (document.getElementById('ai-view').classList.contains('active') && appState.aiDraft && !appState.aiSaving) {
+            if (!confirm('Leave without saving this lesson?')) { history.pushState({ view: 'ai-view' }, '', '#ai'); return; }
+            appState.aiDraft = null;
+        }
         if (appState.isDrillActive && !appState.isDrillComplete) {
             if (confirm("Quit Lesson? Progress will be lost.")) {
                 appState.isDrillActive = false;
@@ -1128,7 +1190,7 @@
                 <div style="padding:40px; text-align:center; border: 3px dashed #ccc;">
                     <div style="font-size:30px; margin-bottom:10px;">📭</div>
                     <strong>NO LESSONS IN THIS BRANCH YET</strong><br>
-                    <div style="color:#666; margin-top:5px;">${canEditPath(appState.currentPath) ? 'Make lessons in the Lesson Studio, then add them here.' : 'The owner has not added lessons yet.'}</div>
+                    <div style="color:#666; margin-top:5px;">${canEditPath(appState.currentPath) ? 'Create one with AI below.' : 'The owner has not added lessons yet.'}</div>
                 </div>`;
             appendBranchTools();
             return;
@@ -1411,6 +1473,11 @@
 
     function appendBranchTools() {
         if (!canEditPath(appState.currentPath)) return;
+        const ai = document.createElement('button');
+        ai.style.cssText = 'width:100%; margin:15px 0 0; background:black; color:white;';
+        ai.innerText = '✨ CREATE LESSON WITH AI';
+        ai.onclick = openAiMaker;
+        elements.container.appendChild(ai);
         const btn = document.createElement('button');
         btn.style.cssText = 'width:100%; margin:15px 0 0;';
         btn.innerText = '＋ ADD EXISTING LESSONS';
@@ -1528,6 +1595,175 @@
         const url = location.origin + location.pathname + '#share=' + p.share_code;
         try { await navigator.clipboard.writeText(url); alert('Share link copied:\n' + url + '\n\nAnyone who opens it gets their own copy to follow.'); }
         catch { prompt('Copy this share link:', url); }
+    }
+
+    // ================= AI LESSON MAKER =================
+    const LOCALE = { ar: 'ar-EG', de: 'de-DE', en: 'en-US', es: 'es-ES', fr: 'fr-FR', ko: 'ko-KR', ru: 'ru-RU' };
+    const LANG_NAME = { ar: 'Arabic', de: 'German', en: 'English', es: 'Spanish', fr: 'French', ko: 'Korean', ru: 'Russian' };
+
+    function setupAiMaker() {
+        ['ai-content-lang', 'ai-native', 'ai-target'].forEach(id => {
+            const sel = document.getElementById(id);
+            LANGUAGES.forEach(l => { const o = document.createElement('option'); o.value = l.code; o.textContent = l.name; sel.appendChild(o); });
+        });
+        document.getElementById('ai-content-lang').value = 'en';
+        document.getElementById('ai-native').value = 'en';
+        document.getElementById('ai-target').value = 'de';
+        const mode = document.getElementById('ai-mode');
+        mode.onchange = () => {
+            const lang = mode.value === 'language';
+            document.getElementById('ai-language-opts').style.display = lang ? 'block' : 'none';
+            document.getElementById('ai-general-opts').style.display = lang ? 'none' : 'block';
+        };
+        document.getElementById('ai-back-btn').onclick = () => history.back();
+        document.getElementById('ai-generate').onclick = generateAiLesson;
+        document.getElementById('ai-redo').onclick = () => showAiForm();
+        document.getElementById('ai-save').onclick = saveAiLesson;
+        document.getElementById('ai-add-item').onclick = () => {
+            appState.aiDraft.items.push({ prompt: '', answer: '', note: '', distractors: ['', ''] });
+            renderAiItems();
+        };
+    }
+
+    function showAiForm() {
+        document.getElementById('ai-form').style.display = 'block';
+        document.getElementById('ai-preview').style.display = 'none';
+        document.getElementById('ai-status').innerText = '';
+    }
+
+    function openAiMaker() {
+        appState.aiDraft = null;
+        document.getElementById('ai-topic').value = '';
+        document.getElementById('ai-sources').value = '';
+        document.getElementById('ai-branch-note').innerHTML = `Adds to <strong>${esc(appState.currentPath.title)} › ${esc(appState.currentBranch.title)}</strong>`;
+        showAiForm();
+        navigateTo('ai-view');
+    }
+
+    async function generateAiLesson() {
+        if (appState.aiBusy) return;
+        const topic = document.getElementById('ai-topic').value.trim();
+        if (!topic) { alert('Write what the lesson should teach.'); return; }
+        const mode = document.getElementById('ai-mode').value;
+        const body = {
+            access_code: appState.accessCode,
+            topic,
+            sources: document.getElementById('ai-sources').value,
+            count: Number(document.getElementById('ai-count').value),
+            mode,
+            content_language: LANG_NAME[document.getElementById('ai-content-lang').value],
+            native_language: LANG_NAME[document.getElementById('ai-native').value],
+            target_language: LANG_NAME[document.getElementById('ai-target').value],
+            level: document.getElementById('ai-level').value,
+            branch_title: appState.currentBranch?.title || '',
+            path_outcome: appState.currentPath?.outcome || ''
+        };
+        const status = document.getElementById('ai-status');
+        const btn = document.getElementById('ai-generate');
+        appState.aiBusy = true; btn.disabled = true;
+        status.style.color = 'black';
+        status.innerText = '⏳ Claude is writing your lesson. This usually takes 20 to 60 seconds.';
+        try {
+            const { data, error } = await supabaseClient.functions.invoke('generate-lesson', { body });
+            if (error) {
+                let msg = error.message || 'Something went wrong.';
+                try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {}
+                throw new Error(msg);
+            }
+            const native = mode === 'language' ? document.getElementById('ai-native').value : document.getElementById('ai-content-lang').value;
+            const target = mode === 'language' ? document.getElementById('ai-target').value : native;
+            appState.aiDraft = {
+                title: data.title,
+                items: data.items.map(it => ({ ...it, distractors: [it.distractors?.[0] || '', it.distractors?.[1] || ''] })),
+                native: LOCALE[native] || 'en-US', target: LOCALE[target] || 'en-US',
+                level: mode === 'language' ? document.getElementById('ai-level').value : 'General'
+            };
+            status.innerText = '';
+            document.getElementById('ai-title').value = data.title;
+            document.getElementById('ai-form').style.display = 'none';
+            document.getElementById('ai-preview').style.display = 'block';
+            renderAiItems();
+            window.scrollTo(0, 0);
+        } catch (e) {
+            status.style.color = 'red';
+            status.innerText = '⚠️ ' + e.message;
+        } finally { appState.aiBusy = false; btn.disabled = false; }
+    }
+
+    function renderAiItems() {
+        const wrap = document.getElementById('ai-items');
+        wrap.innerHTML = '';
+        appState.aiDraft.items.forEach((it, i) => {
+            const card = document.createElement('div');
+            card.className = 'ai-item';
+            card.innerHTML = `
+                <div class="ai-item-head"><span>ITEM ${i + 1}</span><span class="tiny-link" data-del="1">✕ REMOVE</span></div>
+                <label>Prompt (what you see)</label><textarea data-k="prompt" rows="2"></textarea>
+                <label>Answer (what you recall)</label><input type="text" data-k="answer">
+                <label>Note (shown when you first learn it)</label><input type="text" data-k="note">
+                <label>Two wrong options (for the multiple-choice step)</label>
+                <div class="ai-wrong"><input type="text" data-d="0"><input type="text" data-d="1"></div>`;
+            card.querySelectorAll('[data-k]').forEach(el => { el.value = it[el.dataset.k] || ''; el.oninput = () => { it[el.dataset.k] = el.value; }; });
+            card.querySelectorAll('[data-d]').forEach(el => { el.value = it.distractors[el.dataset.d] || ''; el.oninput = () => { it.distractors[el.dataset.d] = el.value; }; });
+            card.querySelector('[data-del]').onclick = () => { appState.aiDraft.items.splice(i, 1); renderAiItems(); };
+            wrap.appendChild(card);
+        });
+    }
+
+    function buildLessonContent(draft, title) {
+        const items = draft.items
+            .map(it => ({ ...it, prompt: it.prompt.trim(), answer: it.answer.trim().replace(/[.!?;:,]+$/, ''), note: (it.note || '').trim() }))
+            .filter(it => it.prompt && it.answer);
+        const allAnswers = items.map(it => it.answer);
+        const links = items.map(it => {
+            const words = it.answer.split(/\s+/).length;
+            let wrong = it.distractors.map(d => (d || '').trim()).filter(d => d && d.toLowerCase() !== it.answer.toLowerCase());
+            for (const a of shuffle([...allAnswers])) { if (wrong.length >= 2) break; if (a !== it.answer && !wrong.includes(a)) wrong.push(a); }
+            return {
+                trigger: { text: it.prompt, audio_url: null, image_url: null },
+                response: { text: it.answer, audio_url: null, translation: it.note, phonetic: '' },
+                steps: {
+                    '1_model': { type: 'imprint', display: ['trigger', 'response', 'translation'] },
+                    '2_recognition': { type: 'multiple_choice', time_limit: 5, options: shuffle([it.answer, ...wrong.slice(0, 2)]) },
+                    '3_reorder': { type: 'sentence_reorder', time_limit: 12 + Math.max(0, words - 3) * 2 },
+                    '4_production': { type: 'input_strict', time_limit: 12 + Math.max(0, words - 3) * 2, display: ['trigger'] },
+                    '5_timed_recall': { type: 'input_strict', time_limit: 6 + Math.max(0, words - 3), display: ['trigger'] }
+                }
+            };
+        });
+        return {
+            lesson_id: `ai_${Date.now()}`,
+            meta: {
+                title, native_language: draft.native, target_language: draft.target, level: draft.level,
+                show_text: true, show_translation: true, show_phonetic: false, strict_mode: true, randomize: false,
+                cumulative_interval: 3, voice_threshold: 0.5,
+                phases: { recognition: true, reorder: true, production: true, recall: true, final_boss: true },
+                audio_autoplay: false, source: 'ai'
+            },
+            links
+        };
+    }
+
+    async function saveAiLesson() {
+        const title = document.getElementById('ai-title').value.trim();
+        if (!title) { alert('Give the lesson a title.'); return; }
+        const content = buildLessonContent(appState.aiDraft, title);
+        if (content.links.length === 0) { alert('Every item needs a prompt and an answer.'); return; }
+        const btn = document.getElementById('ai-save');
+        btn.disabled = true;
+        try {
+            const nextSeq = Math.max(0, ...appState.lessons.map(x => x.sequence ?? 0)) + 1;
+            const { error } = await supabaseClient.from('lessons').insert([{
+                title, content, sequence: nextSeq, branch_id: appState.currentBranch.id,
+                owner_code: appState.currentPath.owner_code || null
+            }]);
+            if (error) throw error;
+            appState.aiDraft = null;
+            history.back();
+            await fetchBranchLessons();
+            elements.status.innerText = `✓ SAVED "${title.toUpperCase()}" · ${content.links.length} ITEMS`;
+        } catch (e) { alert('Could not save: ' + (e.message || e)); }
+        finally { btn.disabled = false; }
     }
 
     async function followPath() {
@@ -2639,6 +2875,7 @@
         document.getElementById('pf-cancel').onclick = () => history.back();
         document.getElementById('pf-save').onclick = savePathForm;
         document.getElementById('pf-delete').onclick = deletePath;
+        setupAiMaker();
         document.getElementById('back-btn').onclick = () => history.back();
         
         // NEW: Logout Button
