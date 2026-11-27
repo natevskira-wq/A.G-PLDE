@@ -1,6 +1,7 @@
 // PLDE: AI lesson generator.
 // Turns a topic (and optional sources the learner pastes) into a recall drill lesson.
-// Secrets: ANTHROPIC_API_KEY (set in Supabase > Edge Functions > Secrets).
+// Secrets: ANTHROPIC_API_KEY (set in Supabase > Edge Functions > Secrets). Any secret holding
+// a key that starts with "sk-ant-" also works.
 // Optional: AI_DAILY_LIMIT (generations per access code per 24h, default 20).
 import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
@@ -88,8 +89,10 @@ Deno.serve(async (req: Request) => {
     return reply(400, { error: `Sources are too long (${sources.length} characters, max ${MAX_SOURCE_CHARS}). Paste the key parts only.` });
   }
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) return reply(503, { error: "AI is not set up yet: the ANTHROPIC_API_KEY secret is missing in Supabase." });
+  // Prefer ANTHROPIC_API_KEY; otherwise use any secret whose value is a Claude API key.
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY") ||
+    Object.values(Deno.env.toObject()).find((v) => typeof v === "string" && v.trim().startsWith("sk-ant-"))?.trim();
+  if (!apiKey) return reply(503, { error: "AI is not set up yet: no Claude API key found in the Supabase Edge Function secrets." });
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
