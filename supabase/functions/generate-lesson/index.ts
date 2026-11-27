@@ -2,7 +2,7 @@
 // Turns a topic (and optional sources the learner pastes) into a recall drill lesson.
 // Secrets: ANTHROPIC_API_KEY (set in Supabase > Edge Functions > Secrets). Any secret holding
 // a key that starts with "sk-ant-" also works.
-// Optional: AI_DAILY_LIMIT (generations per access code per 24h, default 20).
+// Optional: AI_DAILY_LIMIT (AI requests per access code per 24h, default 20).
 import Anthropic from "npm:@anthropic-ai/sdk@1.8.0";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
@@ -69,6 +69,9 @@ type Body = {
   level?: string;
   branch_title?: string;
   path_outcome?: string;
+  // Revise mode: change an existing draft
+  instruction?: string;
+  draft?: { title?: string; items?: { prompt?: string; answer?: string; note?: string; distractors?: string[] }[] };
 };
 
 Deno.serve(async (req: Request) => {
@@ -79,11 +82,15 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return reply(400, { error: "Invalid JSON body." }); }
 
   const code = (body.access_code || "").trim().toUpperCase();
-  const topic = (body.topic || "").trim();
+  const instruction = (body.instruction || "").trim();
+  const revising = !!instruction;
+  const topic = (body.topic || (revising ? body.draft?.title : "") || "").trim();
   const sources = (body.sources || "").trim();
   const count = Math.min(15, Math.max(3, Math.round(Number(body.count) || 10)));
   if (!code) return reply(401, { error: "Log in first." });
   if (!topic) return reply(400, { error: "Say what the lesson should teach." });
+  if (revising && !(body.draft?.items?.length)) return reply(400, { error: "There is no lesson to change." });
+  if (instruction.length > 2000) return reply(400, { error: "The change request is too long." });
   if (topic.length > 2000) return reply(400, { error: "The topic is too long. Put long text in Sources." });
   if (sources.length > MAX_SOURCE_CHARS) {
     return reply(400, { error: `Sources are too long (${sources.length} characters, max ${MAX_SOURCE_CHARS}). Paste the key parts only.` });
@@ -103,7 +110,7 @@ Deno.serve(async (req: Request) => {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count: used } = await db.from("ai_generations").select("id", { count: "exact", head: true })
     .eq("access_code", code).eq("ok", true).gte("created_at", since);
-  if ((used ?? 0) >= limit) return reply(429, { error: `Daily AI limit reached (${limit} lessons in 24 hours). Try again tomorrow.` });
+  if ((used ?? 0) >= limit) return reply(429, { error: `Daily AI limit reached (${limit} AI requests in 24 hours). Try again tomorrow.` });
 
   const isLanguage = body.mode === "language";
   const lines = [
@@ -111,10 +118,24 @@ Deno.serve(async (req: Request) => {
     `What the lesson should teach: ${topic}`,
     body.branch_title ? `It belongs to the learner's skill branch "${body.branch_title}".` : "",
     body.path_outcome ? `The learner's overall goal: "I know it when I can ${body.path_outcome}".` : "",
-    isLanguage
+    revising ? "" : isLanguage
       ? `This is a language lesson. The learner speaks ${body.native_language} and is learning ${body.target_language}${body.level ? ` at level ${body.level}` : ""}. Write each prompt in ${body.native_language} (or as a ${body.target_language} sentence with a gap, with the meaning clear), and each answer and distractor in ${body.target_language}. The note is the ${body.native_language} translation or a short usage hint.`
       : `Write prompts, answers, notes and distractors in ${body.content_language || "English"}.`,
   ].filter(Boolean);
+
+  if (revising) {
+    const draft = {
+      title: String(body.draft?.title ?? ""),
+      items: (body.draft?.items ?? []).slice(0, 30).map((it) => ({
+        prompt: String(it.prompt ?? ""), answer: String(it.answer ?? ""), note: String(it.note ?? ""),
+        distractors: (it.distractors ?? []).map((d) => String(d ?? "")),
+      })),
+    };
+    lines.splice(0, 2,
+      `Here is the learner's current lesson:\n<lesson>\n${JSON.stringify(draft, null, 2)}\n</lesson>`,
+      `Change it as the learner asks: ${instruction}`,
+      "Return the whole lesson. Keep every item the request does not touch exactly as it is, in the same order. Follow the item rules for anything you add or change.");
+  }
 
   const content = sources
     ? `<sources>\n${sources}\n</sources>\n\n${lines.join("\n")}`
@@ -133,7 +154,7 @@ Deno.serve(async (req: Request) => {
       messages: [{ role: "user", content }],
     });
   } catch (error) {
-    await db.from("ai_generations").insert({ access_code: code, model: MODEL, ok: false });
+    await db.from("ai_generations").insert({ access_code: code, kind: revising ? "revise" : "lesson", model: MODEL, ok: false });
     if (error instanceof Anthropic.AuthenticationError) return reply(502, { error: "The Claude API key in Supabase is not valid." });
     if (error instanceof Anthropic.RateLimitError) return reply(429, { error: "Claude is busy right now. Wait a minute and try again." });
     if (error instanceof Anthropic.APIError) return reply(502, { error: `Claude API error ${error.status}: ${error.message}` });
@@ -141,7 +162,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const usage = { input_tokens: response.usage.input_tokens, output_tokens: response.usage.output_tokens };
-  const log = (ok: boolean) => db.from("ai_generations").insert({ access_code: code, model: response.model, ok, ...usage });
+  const log = (ok: boolean) => db.from("ai_generations").insert({ access_code: code, kind: revising ? "revise" : "lesson", model: response.model, ok, ...usage });
 
   if (response.stop_reason === "refusal") {
     await log(false);
@@ -168,7 +189,7 @@ Deno.serve(async (req: Request) => {
       distractors: (it.distractors || []).map(clean).filter((d) => d && d.toLowerCase() !== clean(it.answer).toLowerCase()).slice(0, 2),
     }))
     .filter((it) => it.prompt && it.answer)
-    .slice(0, 15);
+    .slice(0, 30);
 
   if (items.length === 0) {
     await log(false);

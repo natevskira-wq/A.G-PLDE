@@ -396,7 +396,7 @@
         <div class="header-bar">
             <button id="ai-back-btn" class="settings-btn">← BRANCH</button>
         </div>
-        <h1 style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px;">✨ New lesson with AI</h1>
+        <h1 id="ai-heading" style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px;">✨ New lesson with AI</h1>
         <div id="ai-branch-note" class="form-help"></div>
         <div id="ai-form">
             <label class="form-label" for="ai-topic">What should this lesson teach?</label>
@@ -433,6 +433,13 @@
         <div id="ai-preview" style="display: none;">
             <label class="form-label" for="ai-title">Lesson title</label>
             <input type="text" id="ai-title">
+            <div class="goal-box" style="margin-top: 20px;">
+                <div class="goal-label">✨ Edit with AI</div>
+                <div class="form-help" style="margin-top: 4px;">Say what to change. Items you don't mention stay as they are.</div>
+                <textarea id="ai-instruction" placeholder="e.g. make the answers shorter · add 3 items about XLOOKUP · put the notes in Arabic · harder wrong options"></textarea>
+                <button id="ai-apply" style="width: 100%; margin: 10px 0 0;">✨ APPLY CHANGE</button>
+                <div id="ai-edit-status" style="margin-top: 8px; font-weight: bold;"></div>
+            </div>
             <div class="form-help" style="margin-top: 10px;">Check every item and fix anything wrong before you save. You will memorise exactly what is here.</div>
             <div id="ai-items"></div>
             <button id="ai-add-item" style="width: 100%; margin: 10px 0 0;">＋ ADD ITEM</button>
@@ -736,7 +743,7 @@
         // PATHS
         paths: [], library: [], currentPath: null, currentBranches: [], pathLessons: [],
         currentBranch: null, pendingShare: null, editingPath: null,
-        aiDraft: null, aiBusy: false,
+        aiDraft: null, aiBusy: false, editingLesson: null,
         // REVIEW MODE (recall only, no rereading)
         inReviewMode: false, reviewQueue: [], reviewIndex: 0,
         reviewMissed: [], reviewRequeued: [], reviewWasDue: false,
@@ -933,7 +940,7 @@
     window.onpopstate = (event) => {
         if (document.getElementById('ai-view').classList.contains('active') && appState.aiDraft && !appState.aiSaving) {
             if (!confirm('Leave without saving this lesson?')) { history.pushState({ view: 'ai-view' }, '', '#ai'); return; }
-            appState.aiDraft = null;
+            appState.aiDraft = null; appState.editingLesson = null;
         }
         if (appState.isDrillActive && !appState.isDrillComplete) {
             if (confirm("Quit Lesson? Progress will be lost.")) {
@@ -1309,6 +1316,7 @@
                 const tools = document.createElement('div');
                 tools.style.cssText = 'margin:-10px 0 10px; text-align:right;';
                 const mk = (label, fn) => { const a = document.createElement('span'); a.className = 'tiny-link'; a.style.marginLeft = '14px'; a.innerText = label; a.onclick = fn; tools.appendChild(a); };
+                mk('✎ EDIT', () => openLessonEditor(lesson));
                 if (appState.currentBranches.length > 1) mk('⇄ MOVE', () => moveLesson(lesson));
                 mk('🗑 DELETE', () => deleteLesson(lesson));
                 elements.container.appendChild(tools);
@@ -1627,7 +1635,8 @@
         };
         document.getElementById('ai-back-btn').onclick = () => history.back();
         document.getElementById('ai-generate').onclick = generateAiLesson;
-        document.getElementById('ai-redo').onclick = () => showAiForm();
+        document.getElementById('ai-redo').onclick = () => { if (appState.editingLesson) { appState.aiDraft = null; history.back(); } else showAiForm(); };
+        document.getElementById('ai-apply').onclick = applyAiEdit;
         document.getElementById('ai-save').onclick = saveAiLesson;
         document.getElementById('ai-add-item').onclick = () => {
             appState.aiDraft.items.push({ prompt: '', answer: '', note: '', distractors: ['', ''] });
@@ -1643,6 +1652,10 @@
 
     function openAiMaker() {
         appState.aiDraft = null;
+        appState.editingLesson = null;
+        document.getElementById('ai-heading').innerText = '✨ New lesson with AI';
+        document.getElementById('ai-redo').innerText = '↻ START OVER';
+        document.getElementById('ai-save').innerText = 'SAVE TO BRANCH';
         document.getElementById('ai-topic').value = '';
         document.getElementById('ai-sources').value = '';
         document.getElementById('ai-branch-note').innerHTML = `Adds to <strong>${esc(appState.currentPath.title)} › ${esc(appState.currentBranch.title)}</strong>`;
@@ -1674,12 +1687,7 @@
         status.style.color = 'black';
         status.innerText = '⏳ Claude is writing your lesson. This usually takes 20 to 60 seconds.';
         try {
-            const { data, error } = await supabaseClient.functions.invoke('generate-lesson', { body });
-            if (error) {
-                let msg = error.message || 'Something went wrong.';
-                try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {}
-                throw new Error(msg);
-            }
+            const data = await callGenerator(body);
             const native = mode === 'language' ? document.getElementById('ai-native').value : document.getElementById('ai-content-lang').value;
             const target = mode === 'language' ? document.getElementById('ai-target').value : native;
             appState.aiDraft = {
@@ -1689,15 +1697,86 @@
                 level: mode === 'language' ? document.getElementById('ai-level').value : 'General'
             };
             status.innerText = '';
-            document.getElementById('ai-title').value = data.title;
-            document.getElementById('ai-form').style.display = 'none';
-            document.getElementById('ai-preview').style.display = 'block';
-            renderAiItems();
-            window.scrollTo(0, 0);
+            showAiPreview();
         } catch (e) {
             status.style.color = 'red';
             status.innerText = '⚠️ ' + e.message;
         } finally { appState.aiBusy = false; btn.disabled = false; }
+    }
+
+    function showAiPreview() {
+        document.getElementById('ai-title').value = appState.aiDraft.title;
+        document.getElementById('ai-instruction').value = '';
+        document.getElementById('ai-edit-status').innerText = '';
+        document.getElementById('ai-form').style.display = 'none';
+        document.getElementById('ai-preview').style.display = 'block';
+        renderAiItems();
+        window.scrollTo(0, 0);
+    }
+
+    async function callGenerator(body) {
+        const { data, error } = await supabaseClient.functions.invoke('generate-lesson', { body });
+        if (error) {
+            let msg = error.message || 'Something went wrong.';
+            try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {}
+            throw new Error(msg);
+        }
+        return data;
+    }
+
+    async function applyAiEdit() {
+        if (appState.aiBusy) return;
+        const instruction = document.getElementById('ai-instruction').value.trim();
+        if (!instruction) { alert('Write what the AI should change.'); return; }
+        const draft = appState.aiDraft;
+        draft.title = document.getElementById('ai-title').value.trim() || draft.title;
+        const status = document.getElementById('ai-edit-status');
+        const btn = document.getElementById('ai-apply');
+        appState.aiBusy = true; btn.disabled = true;
+        status.style.color = 'black';
+        status.innerText = '⏳ Claude is changing your lesson...';
+        try {
+            const before = draft.items.map(it => JSON.stringify([it.prompt, it.answer, it.note, it.distractors]));
+            const data = await callGenerator({
+                access_code: appState.accessCode,
+                instruction,
+                draft: { title: draft.title, items: draft.items.map(({ prompt, answer, note, distractors }) => ({ prompt, answer, note, distractors })) },
+                sources: appState.editingLesson ? '' : document.getElementById('ai-sources').value,
+                branch_title: appState.currentBranch?.title || '',
+                path_outcome: appState.currentPath?.outcome || ''
+            });
+            draft.title = data.title || draft.title;
+            draft.items = data.items.map(it => ({ ...it, distractors: [it.distractors?.[0] || '', it.distractors?.[1] || ''] }));
+            draft.items.forEach(it => { it.changed = !before.includes(JSON.stringify([it.prompt, it.answer, it.note, it.distractors])); });
+            const changed = draft.items.filter(it => it.changed).length;
+            document.getElementById('ai-title').value = draft.title;
+            document.getElementById('ai-instruction').value = '';
+            renderAiItems();
+            status.innerText = `✓ Done: ${changed} item${changed === 1 ? '' : 's'} changed or added (marked below). Check them before you save.`;
+        } catch (e) {
+            status.style.color = 'red';
+            status.innerText = '⚠️ ' + e.message;
+        } finally { appState.aiBusy = false; btn.disabled = false; }
+    }
+
+    function openLessonEditor(lesson) {
+        const c = (typeof lesson.content === 'string') ? JSON.parse(lesson.content) : lesson.content;
+        appState.editingLesson = { ...lesson, content: c };
+        appState.aiDraft = {
+            title: lesson.title || c.meta?.title || '',
+            items: (c.links || []).map(l => {
+                const answer = l.response?.text || '';
+                const opts = (l.steps?.['2_recognition']?.options || []).filter(o => o !== answer);
+                return { prompt: l.trigger?.text || '', answer, note: l.response?.translation || '', distractors: [opts[0] || '', opts[1] || ''] };
+            }),
+            native: c.meta?.native_language || 'en-US', target: c.meta?.target_language || 'en-US', level: c.meta?.level || 'General'
+        };
+        document.getElementById('ai-heading').innerText = '✎ Edit lesson';
+        document.getElementById('ai-branch-note').innerHTML = `In <strong>${esc(appState.currentPath.title)} › ${esc(appState.currentBranch.title)}</strong>`;
+        document.getElementById('ai-redo').innerText = 'CANCEL';
+        document.getElementById('ai-save').innerText = 'SAVE CHANGES';
+        navigateTo('ai-view');
+        showAiPreview();
     }
 
     function renderAiItems() {
@@ -1707,7 +1786,7 @@
             const card = document.createElement('div');
             card.className = 'ai-item';
             card.innerHTML = `
-                <div class="ai-item-head"><span>ITEM ${i + 1}</span><span class="tiny-link" data-del="1">✕ REMOVE</span></div>
+                <div class="ai-item-head"><span>ITEM ${i + 1}${it.changed ? ' <span style="background:#bba500; padding:0 6px;">✨ CHANGED</span>' : ''}</span><span class="tiny-link" data-del="1">✕ REMOVE</span></div>
                 <label>Prompt (what you see)</label><textarea data-k="prompt" rows="2"></textarea>
                 <label>Answer (what you recall)</label><input type="text" data-k="answer">
                 <label>Note (shown when you first learn it)</label><input type="text" data-k="note">
@@ -1761,6 +1840,30 @@
         if (content.links.length === 0) { alert('Every item needs a prompt and an answer.'); return; }
         const btn = document.getElementById('ai-save');
         btn.disabled = true;
+        const editing = appState.editingLesson;
+        if (editing) {
+            // keep the lesson's own settings and any audio/images on items whose prompt is unchanged
+            const old = editing.content;
+            content.lesson_id = old.lesson_id || content.lesson_id;
+            content.meta = { ...(old.meta || {}), title };
+            const byPrompt = new Map((old.links || []).map(l => [l.trigger?.text, l]));
+            content.links.forEach(l => {
+                const o = byPrompt.get(l.trigger.text);
+                if (!o) return;
+                l.trigger = { ...o.trigger, text: l.trigger.text };
+                l.response = { ...o.response, text: l.response.text, translation: l.response.translation };
+            });
+            try {
+                const { error } = await supabaseClient.from('lessons').update({ title, content }).eq('id', editing.id);
+                if (error) throw error;
+                appState.aiDraft = null; appState.editingLesson = null;
+                history.back();
+                await fetchBranchLessons();
+                elements.status.innerText = `✓ SAVED CHANGES TO "${title.toUpperCase()}"`;
+            } catch (e) { alert('Could not save: ' + (e.message || e)); }
+            finally { btn.disabled = false; }
+            return;
+        }
         try {
             const nextSeq = Math.max(0, ...appState.lessons.map(x => x.sequence ?? 0)) + 1;
             const { error } = await supabaseClient.from('lessons').insert([{
