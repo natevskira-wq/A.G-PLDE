@@ -610,6 +610,9 @@
         passedLinks: [], mistakeCount: 0, linksPassed: 0,
         inCumulativeMode: false, inFinalBossMode: false,
         cumulativeQueue: [], finalBossQueue: [], cumulativeIndex: 0,
+        // REVIEW MODE (recall only, no rereading)
+        inReviewMode: false, reviewQueue: [], reviewIndex: 0,
+        reviewMissed: [], reviewRequeued: [], reviewWasDue: false,
         voiceCandidates: [],
         selectedAudioOption: null,
         allLessonsMeta: [], 
@@ -897,8 +900,9 @@
         const currentEntry = appState.dbProgress[key][lessonId];
         const currentBest = currentEntry ? (currentEntry.score || 0) : 0;
         
-        if (score >= currentBest) appState.dbProgress[key][lessonId] = { score: score, lastPlayed: Date.now() };
-        else if (score >= 80 && currentEntry) currentEntry.lastPlayed = Date.now();
+        const base = (currentEntry && typeof currentEntry === 'object') ? currentEntry : {};
+        if (score >= currentBest) appState.dbProgress[key][lessonId] = { ...base, score: score, lastPlayed: Date.now(), srsLevel: base.srsLevel || 1 };
+        else if (score >= 80 && currentEntry && typeof currentEntry === 'object') currentEntry.lastPlayed = Date.now();
 
         try { await supabaseClient.from('user_profiles').update({ progress: appState.dbProgress }).eq('access_code', appState.accessCode); } 
         catch (e) { console.error("Sync Error", e); }
@@ -1137,11 +1141,13 @@
                 badge = `<span class="score-badge">🔒 ${lockReason}</span>`;
                 btn.classList.add('locked'); btn.disabled = true;
             } else if (isDecayed) {
-                badge = `<span class="score-badge badge-yellow">⚠️ REFRESH (L${srsLevel})</span>`;
-                btn.classList.add('decayed'); btn.onclick = () => loadLesson(lesson);
+                badge = `<span class="score-badge badge-yellow">⚠️ REVIEW DUE (L${srsLevel})</span>`;
+                btn.classList.add('decayed'); btn.onclick = () => loadLesson(lesson, 'review');
             } else if (score >= 90) {
-                badge = `<span class="score-badge badge-green">MASTERED (L${srsLevel})</span>`;
-                btn.onclick = () => loadLesson(lesson);
+                const nextDays = SRS_INTERVALS[srsLevel - 1] || 1;
+                const daysLeft = Math.max(0, Math.ceil((lastPlayed + nextDays * ONE_DAY_MS - now) / ONE_DAY_MS));
+                badge = `<span class="score-badge badge-green">MASTERED (L${srsLevel}) · REVIEW IN ${daysLeft}D</span>`;
+                btn.onclick = () => loadLesson(lesson, 'review');
             } else if (score > 0) {
                 badge = `<span class="score-badge">BEST: ${score}%</span>`;
                 btn.onclick = () => loadLesson(lesson);
@@ -1151,11 +1157,19 @@
             }
             
             btn.innerHTML = `<strong>${lesson.title}</strong>${badge}<br><span style="font-size:12px;color:#666">${c.meta?.level || ''}</span>`;
+            if (!isLocked && score >= 90) {
+                const relearn = document.createElement('span');
+                relearn.innerText = '📖 RELEARN FROM START';
+                relearn.style.cssText = 'display:inline-block; margin-top:6px; font-size:11px; text-decoration:underline; color:#666; cursor:pointer;';
+                relearn.onclick = (e) => { e.stopPropagation(); loadLesson(lesson, 'learn'); };
+                btn.appendChild(document.createElement('br'));
+                btn.appendChild(relearn);
+            }
             elements.container.appendChild(btn);
         });
     }
 
-    async function loadLesson(lesson) {
+    async function loadLesson(lesson, mode = 'learn') {
         try {
             let c = (typeof lesson.content === 'string') ? JSON.parse(lesson.content) : lesson.content;
             if (!c.links) throw new Error('Bad Data');
@@ -1176,7 +1190,7 @@
 
             appState.currentLinkIndex = 0; appState.currentStepKey = '1_model';
             appState.startTime = Date.now(); appState.mistakeCount = 0; appState.linksPassed = 0;
-            appState.inCumulativeMode = false; appState.inFinalBossMode = false;
+            appState.inCumulativeMode = false; appState.inFinalBossMode = false; appState.inReviewMode = false;
             appState.passedLinks = []; appState.finalBossQueue = [];
             
             // --- STATE UPDATES ---
@@ -1186,7 +1200,8 @@
             
              // 4. Hide Overlay and Go
             document.getElementById('loading-overlay').style.display = 'none';
-            navigateTo('drill-view'); startDrill();
+            navigateTo('drill-view');
+            if (mode === 'review') startReview(); else startDrill();
         } catch(e) { document.getElementById('loading-overlay').style.display = 'none'; alert(e.message); }
     }
 
@@ -1658,14 +1673,16 @@
         appState.currentInputSource = source;
 
         // 3. Imprint Bypass (Safety Check)
-        if(!appState.inCumulativeMode && !appState.inFinalBossMode) {
+        if(!appState.inCumulativeMode && !appState.inFinalBossMode && !appState.inReviewMode) {
              const step = appState.currentLessonData.links[appState.currentLinkIndex].steps[appState.currentStepKey];
              if(step && step.type === 'imprint') { nextStep(); return; }
         }
 
         // 2. Identify Context
         let link = null;
-        if (appState.inFinalBossMode) {
+        if (appState.inReviewMode) {
+            link = appState.reviewQueue[appState.reviewIndex];
+        } else if (appState.inFinalBossMode) {
             link = appState.finalBossQueue[appState.cumulativeIndex];
         } else if (appState.inCumulativeMode) {
             link = appState.cumulativeQueue[appState.cumulativeIndex];
@@ -1735,7 +1752,8 @@
 
         if(passed) pass();
         else {
-             if(appState.inCumulativeMode || appState.inFinalBossMode) failCumulative();
+             if(appState.inReviewMode) failReview();
+             else if(appState.inCumulativeMode || appState.inFinalBossMode) failCumulative();
              else fail();
         }
     }
@@ -1745,13 +1763,14 @@
         elements.feedback.style.color = 'green';
         elements.feedback.innerText = "CORRECT";
         
-        if(!appState.inCumulativeMode && !appState.inFinalBossMode) {
+        if(!appState.inCumulativeMode && !appState.inFinalBossMode && !appState.inReviewMode) {
             const l = appState.currentLessonData.links[appState.currentLinkIndex];
             if(!appState.passedLinks.some(pl=>pl.trigger.text===l.trigger.text)) appState.passedLinks.push(l);
         }
 
         setTimeout(() => {
-            if(appState.inCumulativeMode) { appState.isAnswered=false; elements.feedback.innerText=""; nextCumulativeStep(); }
+            if(appState.inReviewMode) { appState.isAnswered=false; elements.feedback.innerText=""; nextReviewStep(); }
+            else if(appState.inCumulativeMode) { appState.isAnswered=false; elements.feedback.innerText=""; nextCumulativeStep(); }
             else if(appState.inFinalBossMode) { appState.isAnswered=false; elements.feedback.innerText=""; nextFinalBossStep(); }
             else { appState.isAnswered=false; nextStep(); }
         }, 600);
@@ -2003,6 +2022,179 @@
         } else renderFinalBossStep();
     }
 
+    // --- REVIEW MODE: TEST YOURSELF, DO NOT REREAD ---
+    // Recall only: no imprint, no multiple choice. Mixed order, missed items first.
+    // A miss shows the answer briefly and the item comes back at the end. Nothing restarts.
+    function getProgressEntry(lessonId) {
+        const levelProgress = appState.dbProgress[getCurrentLevelKey()] || {};
+        const e = levelProgress[lessonId];
+        if (!e) return {};
+        return (typeof e === 'object') ? e : { score: e };
+    }
+
+    function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+        return arr;
+    }
+
+    function startReview() {
+        const links = appState.currentLessonData.links || [];
+        if (links.length === 0) { showReportCard(); return; }
+        const entry = getProgressEntry(appState.currentLesson.id);
+        const missedBefore = new Set(entry.missed || []);
+        const level = entry.srsLevel || 1;
+        const intervalMs = (SRS_INTERVALS[level - 1] || 1) * ONE_DAY_MS;
+        appState.reviewWasDue = !entry.lastPlayed || (Date.now() - entry.lastPlayed) > intervalMs;
+
+        const weak = shuffle(links.filter(l => missedBefore.has(l.trigger.text)));
+        const rest = shuffle(links.filter(l => !missedBefore.has(l.trigger.text)));
+        appState.reviewQueue = [...weak, ...rest];
+        appState.reviewIndex = 0;
+        appState.reviewMissed = [];
+        appState.reviewRequeued = [];
+        appState.inReviewMode = true;
+        elements.title.innerText = appState.currentLessonData.meta?.title || 'REVIEW';
+        renderReviewStep();
+    }
+
+    function renderReviewStep() {
+        stopTimer(); resetInput(); appState.isShowingCorrectAnswer = false;
+        elements.autoPlayStatus.style.display = 'none';
+        ttsState.speed = 1.0;
+        const link = appState.reviewQueue[appState.reviewIndex];
+        const meta = appState.currentLessonData.meta || {};
+        const isRetry = appState.reviewRequeued.includes(link);
+
+        elements.phaseLabel.classList.remove('cumulative-warning');
+        elements.phaseLabel.innerText = isRetry ? "REVIEW: SECOND TRY" : "REVIEW: RECALL ONLY";
+        elements.stepInfo.innerText = `${appState.reviewIndex + 1}/${appState.reviewQueue.length}`;
+        renderInputStrict(link, null, meta);
+
+        const base = link.steps?.['5_timed_recall']?.time_limit || 7;
+        const seconds = Math.round(base * getTimeMultiplier());
+
+        if (meta.autoplay_drill || meta.audio_autoplay) {
+            setInputState(false);
+            elements.autoPlayStatus.style.display = 'block';
+            elements.autoPlayStatus.innerText = '🎧 LISTENING...';
+            speak(link.trigger.text, meta.native_language, () => {
+                elements.autoPlayStatus.style.display = 'none';
+                setInputState(true);
+                startTimer(seconds);
+            }, true);
+        } else {
+            startTimer(seconds);
+        }
+    }
+
+    function failReview() {
+        if (appState.isShowingCorrectAnswer) return;
+        stopTimer();
+        appState.isShowingCorrectAnswer = true;
+        const link = appState.reviewQueue[appState.reviewIndex];
+        const meta = appState.currentLessonData.meta || {};
+
+        if (!appState.reviewMissed.includes(link)) appState.reviewMissed.push(link);
+        // Come back to it once at the end of the round
+        if (!appState.reviewRequeued.includes(link)) {
+            appState.reviewRequeued.push(link);
+            appState.reviewQueue.push(link);
+        }
+
+        elements.input.readOnly = true;
+        elements.submitBtn.disabled = true;
+        elements.voiceBtn.disabled = true;
+        elements.feedback.style.color = 'red';
+        elements.feedback.innerText = "MISSED";
+        speak(link.response.text, meta.target_language);
+        document.body.classList.add('fail-flash');
+        setTimeout(() => document.body.classList.remove('fail-flash'), 400);
+
+        const said = appState.userInput ? `<div style="color:#666;">YOU SAID: <span style="color:red;">${appState.userInput}</span></div>` : '';
+        elements.stage.innerHTML = `
+            <div style="text-align:center;">
+                <div style="color:#666; margin-bottom:8px;">${link.trigger.text}</div>
+                ${said}
+                <div class="correct-answer-display">${link.response.text}</div>
+                <div style="margin-top:20px; color:#666;">This one comes back at the end.</div>
+            </div>`;
+
+        setTimeout(() => {
+            appState.isShowingCorrectAnswer = false;
+            nextReviewStep();
+        }, 2500);
+    }
+
+    function nextReviewStep() {
+        appState.reviewIndex++;
+        if (appState.reviewIndex >= appState.reviewQueue.length) {
+            appState.inReviewMode = false;
+            showReviewReport();
+        } else renderReviewStep();
+    }
+
+    async function saveReview(lessonId, score, missedTexts) {
+        const key = getCurrentLevelKey();
+        if (!appState.dbProgress[key]) appState.dbProgress[key] = {};
+        const entry = getProgressEntry(lessonId);
+        const level = entry.srsLevel || 1;
+        let newLevel = level;
+        if (score >= 90) { if (appState.reviewWasDue) newLevel = Math.min(level + 1, SRS_INTERVALS.length); }
+        else newLevel = Math.max(1, level - 1);
+
+        appState.dbProgress[key][lessonId] = {
+            ...entry,
+            score: Math.max(entry.score || 0, score),
+            lastPlayed: Date.now(),
+            srsLevel: newLevel,
+            lastReviewScore: score,
+            missed: missedTexts
+        };
+        try { await supabaseClient.from('user_profiles').update({ progress: appState.dbProgress }).eq('access_code', appState.accessCode); }
+        catch (e) { console.error("Sync Error", e); }
+        return newLevel;
+    }
+
+    async function showReviewReport() {
+        stopTimer();
+        appState.isDrillComplete = true;
+        appState.isDrillActive = false;
+
+        const total = appState.currentLessonData.links.length;
+        const missed = appState.reviewMissed;
+        const score = Math.round(((total - missed.length) / total) * 100);
+        const passed = score >= 90;
+        const newLevel = await saveReview(appState.currentLesson.id, score, missed.map(l => l.trigger.text));
+        const days = SRS_INTERVALS[newLevel - 1] || 1;
+
+        let note;
+        if (passed && appState.reviewWasDue) note = `Gap grows. Next review in ${days} day${days > 1 ? 's' : ''}.`;
+        else if (passed) note = `Early review: the gap stays at ${days} day${days > 1 ? 's' : ''}.`;
+        else note = `Below 90%: gap shrinks to ${days} day${days > 1 ? 's' : ''}. Your misses come first next time.`;
+
+        const missedHtml = missed.length === 0 ? '' : `
+            <div style="text-align:left; margin-top:20px;">
+                <div style="font-weight:bold; margin-bottom:8px;">WHERE TO GO NEXT (${missed.length})</div>
+                ${missed.map(l => `<div style="padding:8px 0; border-bottom:1px solid #ddd;"><span style="color:#666;">${l.trigger.text}</span><br><strong>${l.response.text}</strong></div>`).join('')}
+            </div>`;
+
+        elements.stage.innerHTML = `
+            <div class="report-card">
+                <h1>REVIEW DONE</h1>
+                <div class="report-grade" style="color:${passed ? 'green' : 'red'}">${score}%</div>
+                <div class="report-stat">RECALLED FIRST TRY: ${total - missed.length}/${total}</div>
+                <div class="report-stat">${note}</div>
+                ${missedHtml}
+                <button onclick="exitDrill()" style="margin-top: 20px; width: 100%;">BACK TO DASHBOARD</button>
+            </div>`;
+        elements.phaseLabel.innerText = "REVIEW REPORT";
+        elements.inputArea.style.display = 'none';
+        elements.input.style.display = 'none';
+        elements.voiceBtn.style.display = 'none';
+        elements.submitBtn.style.display = 'none';
+        elements.timerBar.style.width = '0%';
+    }
+
     function showReportCard() {
         const totalSteps = appState.currentLessonData.links.length * 5; 
         const totalAttempts = totalSteps + appState.mistakeCount;
@@ -2120,7 +2312,8 @@
             appState.timerValue -= 0.1;
             elements.timerBar.style.width = (appState.timerValue/appState.timerMax*100)+'%';
             if(appState.timerValue<=0) {
-                if(appState.inCumulativeMode || appState.inFinalBossMode) failCumulative(); else fail();
+                if(appState.inReviewMode) failReview();
+                else if(appState.inCumulativeMode || appState.inFinalBossMode) failCumulative(); else fail();
             }
         }, 100);
     }
