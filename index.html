@@ -153,6 +153,24 @@
         }
         @keyframes borderPulse { 0% { border-color: #FFD700; } 50% { border-color: #FFA500; } 100% { border-color: #FFD700; } }
 
+        /* PATHS & BRANCHES */
+        .path-card { text-transform: none; font-weight: normal; }
+        .path-card strong { font-size: 20px; text-transform: uppercase; }
+        .path-sub { display: block; font-size: 14px; color: #444; margin-top: 6px; }
+        .section-title { border-bottom: 3px solid black; margin: 40px 0 10px; padding-bottom: 6px; font-size: 20px; text-transform: uppercase; }
+        .progress-track { height: 8px; border: 2px solid black; margin-top: 10px; background: white; }
+        .progress-fill { height: 100%; background: black; }
+        .goal-box { border: var(--border); padding: 15px; margin: 15px 0; }
+        .goal-box .goal-label { font-size: 12px; font-weight: bold; letter-spacing: 1px; color: #666; text-transform: uppercase; }
+        .goal-box .goal-text { font-size: 18px; margin: 4px 0 12px; }
+        .row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+        .row-actions button { flex: 1; margin: 0; font-size: 14px; padding: 10px; min-height: 44px; }
+        .tiny-link { display: inline-block; margin-top: 6px; font-size: 11px; text-decoration: underline; color: #666; cursor: pointer; }
+        .form-label { display: block; font-weight: bold; margin: 22px 0 4px; text-transform: uppercase; }
+        .form-help { font-size: 13px; color: #666; margin-bottom: 6px; }
+        textarea, input[type="date"] { width: 100%; box-sizing: border-box; font-family: monospace; font-size: 16px; padding: 12px; border: var(--border); border-radius: 0; background: white; }
+        textarea { min-height: 80px; }
+
         .score-badge { float: right; font-size: 14px; background: black; color: white; padding: 2px 6px; }
         .badge-green { background: #00aa00 !important; }
         .badge-yellow { background: #bba500 !important; color: black !important; }
@@ -342,16 +360,64 @@
         <div style="margin-top: 20px;">
             <button id="start-learning-btn" disabled style="width: 100%;">START LEARNING</button>
         </div>
-        <!-- LOGOUT BUTTON -->
+    </div>
+
+    <!-- HOME: PATHS -->
+    <div id="home-view" class="view">
+        <div class="header-bar" id="home-header">
+            <h1 style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px; margin: 0; flex: 1;">MY PATHS</h1>
+        </div>
+        <div id="home-status" style="margin-bottom: 10px; color: #666;"></div>
+        <button id="new-path-btn" style="width: 100%; margin: 0;">＋ NEW PATH</button>
+        <div id="my-paths"></div>
+        <h2 class="section-title">LIBRARY</h2>
+        <div id="library-paths"></div>
         <button id="logout-btn" style="width: 100%; border-color: red; color: red; margin-top: 40px; font-weight: bold;">⏻ LOGOUT</button>
+    </div>
+
+    <!-- PATH: GOAL + BRANCHES -->
+    <div id="path-view" class="view">
+        <div class="header-bar">
+            <button id="path-back-btn" class="settings-btn">← MY PATHS</button>
+        </div>
+        <div id="path-header"></div>
+        <div id="path-actions" class="row-actions"></div>
+        <h2 class="section-title">BRANCHES</h2>
+        <div id="branches-container"></div>
+    </div>
+
+    <!-- PATH FORM -->
+    <div id="path-form-view" class="view">
+        <h1 id="pf-heading" style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px;">NEW PATH</h1>
+        <div id="pf-note" style="color:#666;"></div>
+        <label class="form-label" for="pf-title">Path name</label>
+        <input type="text" id="pf-title" placeholder="e.g. My 2027 growth path">
+        <label class="form-label" for="pf-outcome">Step 1 · Define the outcome</label>
+        <div class="form-help">Finish this sentence: I know it when I can ___</div>
+        <textarea id="pf-outcome" placeholder="hold a 10-minute job interview in German"></textarea>
+        <label class="form-label" for="pf-date">Target date</label>
+        <div class="form-help">A goal with no date is just a wish.</div>
+        <input type="date" id="pf-date">
+        <label class="form-label" for="pf-reason">Step 10 · Your reason</label>
+        <div class="form-help">A reason built on anger or fear burns out. Who are you deciding to become?</div>
+        <textarea id="pf-reason"></textarea>
+        <div id="pf-branches-wrap">
+            <label class="form-label" for="pf-branches">Step 2 · Map it: your branches</label>
+            <div class="form-help">One skill per line. Branches never lock each other, so you can move forward in any of them.</div>
+            <textarea id="pf-branches" placeholder="Learn How to Learn&#10;Excel&#10;German"></textarea>
+        </div>
+        <div class="row-actions" style="margin-top: 25px;">
+            <button id="pf-cancel">CANCEL</button>
+            <button id="pf-save" style="background:black; color:white;">SAVE PATH</button>
+        </div>
+        <button id="pf-delete" style="width:100%; margin: 30px 0 0; border-color: red; color: red; display:none;">DELETE PATH</button>
     </div>
 
     <!-- DASHBOARD -->
     <div id="dashboard-view" class="view">
         <div class="header-bar" id="dashboard-header">
-            <h1 style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px; margin: 0; flex: 1;">DASHBOARD</h1>
-            <!-- CREATOR BUTTON INJECTED HERE VIA JS -->
-            <button id="change-languages-btn" class="settings-btn">← CHANGE</button>
+            <button id="change-languages-btn" class="settings-btn">← PATH</button>
+            <h1 id="dash-title" style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px; margin: 0; flex: 1;">BRANCH</h1>
         </div>
         <div class="breadcrumb-bar" id="dashboard-breadcrumb"><span>LOADING...</span></div>
         <div id="dashboard-status" style="margin-bottom: 20px; font-weight: bold;">Initializing...</div>
@@ -610,6 +676,9 @@
         passedLinks: [], mistakeCount: 0, linksPassed: 0,
         inCumulativeMode: false, inFinalBossMode: false,
         cumulativeQueue: [], finalBossQueue: [], cumulativeIndex: 0,
+        // PATHS
+        paths: [], library: [], currentPath: null, currentBranches: [], pathLessons: [],
+        currentBranch: null, pendingShare: null, editingPath: null,
         // REVIEW MODE (recall only, no rereading)
         inReviewMode: false, reviewQueue: [], reviewIndex: 0,
         reviewMissed: [], reviewRequeued: [], reviewWasDue: false,
@@ -726,8 +795,8 @@
         setupEvents();
         generateFingerprint();
         populateLanguageSelectors();
-        
-        fetchAllLessonMeta();
+        const shareMatch = location.hash.match(/^#share=([A-Za-z0-9_-]+)/);
+        if (shareMatch) appState.pendingShare = shareMatch[1];
         
         // Auto-Login Logic
         const sessionCode = sessionStorage.getItem('PLDE_CODE');
@@ -781,6 +850,14 @@
         
         elements.autoPlayStatus = document.getElementById('autoplay-status');
         elements.logoutBtn = document.getElementById('logout-btn'); // NEW
+        elements.homeHeader = document.getElementById('home-header');
+        elements.homeStatus = document.getElementById('home-status');
+        elements.myPaths = document.getElementById('my-paths');
+        elements.libraryPaths = document.getElementById('library-paths');
+        elements.pathHeader = document.getElementById('path-header');
+        elements.pathActions = document.getElementById('path-actions');
+        elements.branchesContainer = document.getElementById('branches-container');
+        elements.dashTitle = document.getElementById('dash-title');
     }
 
     // --- NAVIGATION ---
@@ -812,6 +889,8 @@
             const viewId = event.state.view;
             document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
             document.getElementById(viewId).classList.add('active');
+            if (viewId === 'path-view' && appState.currentPath) renderPath();
+            if (viewId === 'home-view' && appState.accessCode) renderHome();
         } else {
             document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
             elements.loginView.classList.add('active');
@@ -828,12 +907,8 @@
     };
 
     function updateBreadcrumbs() {
-        if(appState.userLanguagePair.native && appState.userLanguagePair.target) {
-            const nat = appState.userLanguagePair.native.toUpperCase();
-            const tar = appState.userLanguagePair.target.toUpperCase();
-            const lvl = appState.selectedLevel;
-            elements.dashBreadcrumb.innerHTML = `<span>${nat} > ${tar}</span><span>LEVEL: ${lvl}</span>`;
-        }
+        const p = appState.currentPath, b = appState.currentBranch;
+        if (p && b) elements.dashBreadcrumb.innerHTML = `<span>${esc(p.title)} > ${esc(b.title)}</span><span>${appState.lessons.length} LESSONS</span>`;
     }
 
     function updateDrillHeader() {
@@ -872,15 +947,15 @@
             if (update) await supabaseClient.from('user_profiles').update(update).eq('access_code', code);
             
             appState.accessCode = code; 
-            appState.dbProgress = row.progress || {};
+            appState.dbProgress = migrateProgress(row.progress || {});
             appState.userRole = row.role || 'user'; // NEW: Store Role
             
             if (storageStrategy === 'local') localStorage.setItem('PLDE_CODE', code);
             if (storageStrategy === 'session') sessionStorage.setItem('PLDE_CODE', code);
             
-            navigateTo('language-selector-view');
-            checkSavedLanguagePairDropdowns(); 
-            fetchAllLessonMeta(); 
+            await loadHome();
+            navigateTo('home-view');
+            if (appState.pendingShare) { const code = appState.pendingShare; appState.pendingShare = null; openSharedPath(code); }
         } catch (e) { elements.loginStatus.innerText = "SYSTEM ERROR"; elements.loginBtn.disabled = false; }
     }
     
@@ -893,7 +968,24 @@
     }
 
     // --- DATA & SYNC ---
-    function getCurrentLevelKey() { return `${appState.userLanguagePair.native}_${appState.userLanguagePair.target}_${appState.selectedLevel}`; }
+    // Progress is stored per lesson id (lesson ids are unique), no longer per language/level.
+    const PROGRESS_KEY = 'lessons';
+    function getCurrentLevelKey() { return PROGRESS_KEY; }
+    function migrateProgress(p) {
+        if (p[PROGRESS_KEY]) return p;
+        const merged = {};
+        for (const bucket of Object.values(p)) {
+            if (!bucket || typeof bucket !== 'object') continue;
+            for (const [id, e] of Object.entries(bucket)) {
+                const n = (typeof e === 'object' && e) ? e : { score: e };
+                const cur = merged[id];
+                if (!cur || (n.score || 0) > (cur.score || 0) ||
+                    ((n.score || 0) === (cur.score || 0) && (n.lastPlayed || 0) > (cur.lastPlayed || 0))) merged[id] = n;
+            }
+        }
+        p[PROGRESS_KEY] = merged; // old buckets are kept untouched
+        return p;
+    }
     async function saveProgress(lessonId, score) {
         const key = getCurrentLevelKey();
         if (!appState.dbProgress[key]) appState.dbProgress[key] = {};
@@ -1031,29 +1123,14 @@
         elements.container.innerHTML = '';
         const levelProgress = appState.dbProgress[getCurrentLevelKey()] || {};
         
-        // NEW: STUDIO BUTTON CHECK
-        const existingCreatorBtn = document.getElementById('studio-btn');
-        if (existingCreatorBtn) existingCreatorBtn.remove();
-        
-        if (['admin', 'creator'].includes(appState.userRole)) {
-            const btn = document.createElement('button');
-            btn.id = 'studio-btn';
-            btn.className = 'settings-btn creator-btn';
-            btn.innerText = '🛠️ LESSON STUDIO';
-            btn.onclick = () => window.open('https://natevskira-wq.github.io/PLDE-Lesson-Generator/', '_blank');
-            // Insert before Change button
-            const changeBtn = document.getElementById('change-languages-btn');
-            elements.dashHeader.insertBefore(btn, changeBtn);
-        }
-        
         if (appState.lessons.length === 0) {
             elements.container.innerHTML = `
                 <div style="padding:40px; text-align:center; border: 3px dashed #ccc;">
                     <div style="font-size:30px; margin-bottom:10px;">📭</div>
-                    <strong>NO LESSONS FOUND</strong><br>
-                    <div style="color:#666; margin-top:5px;">Try a different level or language pair.</div>
-                    <button onclick="history.back()" style="margin-top:20px; width:100%; background:black; color:white;">← GO BACK </button>
+                    <strong>NO LESSONS IN THIS BRANCH YET</strong><br>
+                    <div style="color:#666; margin-top:5px;">${canEditPath(appState.currentPath) ? 'Make lessons in the Lesson Studio, then add them here.' : 'The owner has not added lessons yet.'}</div>
                 </div>`;
+            appendBranchTools();
             return;
         }
 
@@ -1167,6 +1244,312 @@
             }
             elements.container.appendChild(btn);
         });
+        appendBranchTools();
+    }
+
+    // ================= PATHS & BRANCHES =================
+    function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function newShareCode() { return Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6); }
+    function isMyPath(p) { return p && p.owner_code === appState.accessCode; }
+    function isLibraryPath(p) { return p && !p.owner_code; }
+    function canEditPath(p) { return isMyPath(p) || (isLibraryPath(p) && appState.userRole === 'admin'); }
+    function canLearnPath(p) { return isMyPath(p) || isLibraryPath(p); }
+    function lessonEntry(id) { return getProgressEntry(id); }
+    function isDue(e) {
+        if (!e || !(e.score >= 90)) return false;
+        const days = SRS_INTERVALS[(e.srsLevel || 1) - 1] || 1;
+        return (Date.now() - (e.lastPlayed || 0)) > days * ONE_DAY_MS;
+    }
+    function daysLeftText(dateStr) {
+        if (!dateStr) return '';
+        const d = Math.ceil((new Date(dateStr + 'T23:59:59') - Date.now()) / ONE_DAY_MS);
+        return d > 0 ? `${d} day${d === 1 ? '' : 's'} left` : (d === 0 ? 'today' : `${-d} days overdue`);
+    }
+
+    async function loadHome() {
+        elements.homeStatus.innerText = 'LOADING...';
+        try {
+            const [mine, lib] = await Promise.all([
+                supabaseClient.from('paths').select('*').eq('owner_code', appState.accessCode).order('created_at'),
+                supabaseClient.from('paths').select('*').is('owner_code', null).order('title')
+            ]);
+            appState.paths = mine.data || [];
+            appState.library = lib.data || [];
+            elements.homeStatus.innerText = '';
+        } catch (e) { console.error(e); elements.homeStatus.innerText = 'DB ERROR'; }
+        renderHome();
+    }
+
+    function pathCard(p) {
+        const btn = document.createElement('button');
+        btn.className = 'lesson-btn path-card';
+        const date = p.target_date ? `<span class="path-sub">🎯 ${esc(p.target_date)} · ${daysLeftText(p.target_date)}</span>` : '';
+        const outcome = p.outcome ? `<span class="path-sub">I know it when I can ${esc(p.outcome)}</span>` : '';
+        btn.innerHTML = `<strong>${esc(p.title)}</strong>${outcome}${date}`;
+        btn.onclick = () => openPath(p);
+        return btn;
+    }
+
+    function renderHome() {
+        const old = document.getElementById('studio-btn');
+        if (old) old.remove();
+        if (['admin', 'creator'].includes(appState.userRole)) {
+            const btn = document.createElement('button');
+            btn.id = 'studio-btn';
+            btn.className = 'settings-btn creator-btn';
+            btn.innerText = '🛠️ LESSON STUDIO';
+            btn.onclick = () => window.open('https://natevskira-wq.github.io/PLDE-Lesson-Generator/', '_blank');
+            elements.homeHeader.appendChild(btn);
+        }
+        elements.myPaths.innerHTML = '';
+        if (appState.paths.length === 0) {
+            elements.myPaths.innerHTML = `<div style="padding:25px; margin-top:15px; text-align:center; border:3px dashed #ccc;">
+                <strong>NO PATHS YET</strong><br><span style="color:#666;">Start with step 1: define the outcome.</span></div>`;
+        }
+        appState.paths.forEach(p => elements.myPaths.appendChild(pathCard(p)));
+        elements.libraryPaths.innerHTML = '';
+        appState.library.forEach(p => elements.libraryPaths.appendChild(pathCard(p)));
+    }
+
+    async function openPath(path, opts = {}) {
+        appState.currentPath = path;
+        try {
+            const { data: branches } = await supabaseClient.from('branches').select('*').eq('path_id', path.id).order('position');
+            appState.currentBranches = branches || [];
+            const ids = appState.currentBranches.map(b => b.id);
+            appState.pathLessons = [];
+            if (ids.length) {
+                const { data } = await supabaseClient.from('lessons').select('id,branch_id,title,sequence,created_at').in('branch_id', ids);
+                appState.pathLessons = data || [];
+            }
+        } catch (e) { console.error(e); alert('Could not load this path.'); return; }
+        renderPath();
+        if (!opts.noNav) navigateTo('path-view');
+    }
+
+    async function openSharedPath(code) {
+        const { data } = await supabaseClient.from('paths').select('*').eq('share_code', code);
+        const path = (data || [])[0];
+        if (!path) { alert('This share link does not work any more.'); return; }
+        history.replaceState({ view: 'home-view' }, '', '#home');
+        openPath(path);
+    }
+
+    function renderPath() {
+        const p = appState.currentPath;
+        const mine = isMyPath(p), lib = isLibraryPath(p), canEdit = canEditPath(p), canLearn = canLearnPath(p);
+        const tag = mine ? 'YOUR PATH' : (lib ? 'LIBRARY PATH' : 'SHARED WITH YOU (PREVIEW)');
+        const outcome = p.outcome ? esc(p.outcome) : '<span style="color:#999;">Not defined yet.</span>';
+        const date = p.target_date ? `${esc(p.target_date)} · ${daysLeftText(p.target_date)}` : '<span style="color:#999;">No date. A goal with no date is just a wish.</span>';
+        const reason = p.reason ? esc(p.reason) : '<span style="color:#999;">Not written yet.</span>';
+        elements.pathHeader.innerHTML = `
+            <div style="font-size:12px; letter-spacing:1px; color:#666;">${tag}</div>
+            <h1 style="text-transform:uppercase; border-bottom:3px solid black; padding-bottom:10px; margin:5px 0 0;">${esc(p.title)}</h1>
+            ${(mine || p.outcome || p.reason) ? `<div class="goal-box">
+                <div class="goal-label">I know it when I can</div><div class="goal-text">${outcome}</div>
+                <div class="goal-label">Target date</div><div class="goal-text">${date}</div>
+                <div class="goal-label">Why</div><div class="goal-text" style="margin-bottom:0;">${reason}</div>
+            </div>` : ''}`;
+
+        elements.pathActions.innerHTML = '';
+        const action = (label, fn, dark) => { const b = document.createElement('button'); b.innerText = label; b.onclick = fn; if (dark) { b.style.background = 'black'; b.style.color = 'white'; } elements.pathActions.appendChild(b); };
+        if (canEdit) { action('✎ EDIT GOAL', () => openPathForm(p)); action('＋ BRANCH', addBranch); }
+        if (mine) action('🔗 SHARE', sharePath);
+        if (!mine && !lib) action('＋ ADD TO MY PATHS', followPath, true);
+
+        elements.branchesContainer.innerHTML = '';
+        if (appState.currentBranches.length === 0) {
+            elements.branchesContainer.innerHTML = `<div style="padding:25px; text-align:center; border:3px dashed #ccc;"><strong>NO BRANCHES YET</strong></div>`;
+        }
+        appState.currentBranches.forEach(b => {
+            const lessons = appState.pathLessons.filter(l => l.branch_id === b.id);
+            const entries = lessons.map(l => lessonEntry(l.id));
+            const mastered = entries.filter(e => (e.score || 0) >= 90).length;
+            const due = entries.filter(isDue).length;
+            const pct = lessons.length ? Math.round(mastered / lessons.length * 100) : 0;
+            const btn = document.createElement('button');
+            btn.className = 'lesson-btn path-card' + (due ? ' decayed' : '');
+            const badge = due ? `<span class="score-badge badge-yellow">⚠️ ${due} REVIEW${due > 1 ? 'S' : ''} DUE</span>`
+                              : `<span class="score-badge${mastered && mastered === lessons.length ? ' badge-green' : ''}">${mastered}/${lessons.length}</span>`;
+            btn.innerHTML = `<strong>${esc(b.title)}</strong>${badge}
+                <span class="path-sub">${lessons.length} lesson${lessons.length === 1 ? '' : 's'} · ${mastered} mastered</span>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>`;
+            if (canEdit) {
+                const rn = document.createElement('span');
+                rn.className = 'tiny-link'; rn.innerText = '✎ RENAME';
+                rn.onclick = (e) => { e.stopPropagation(); renameBranch(b); };
+                btn.appendChild(rn);
+            }
+            btn.onclick = () => canLearn ? openBranch(b) : alert('Add this path to your paths to start learning it.');
+            elements.branchesContainer.appendChild(btn);
+        });
+    }
+
+    async function openBranch(branch) {
+        appState.currentBranch = branch;
+        elements.dashTitle.innerText = branch.title;
+        elements.container.innerHTML = '';
+        navigateTo('dashboard-view');
+        await fetchBranchLessons();
+    }
+
+    async function fetchBranchLessons() {
+        const b = appState.currentBranch;
+        if (!b) return;
+        elements.status.innerText = 'LOADING...';
+        try {
+            const { data } = await supabaseClient.from('lessons').select('*').eq('branch_id', b.id);
+            appState.lessons = (data || []).filter(l => {
+                if (l.owner_code && l.owner_code !== appState.accessCode) return false;
+                try { const c = (typeof l.content === 'string') ? JSON.parse(l.content) : l.content; return !!c.meta; } catch { return false; }
+            }).sort((a, z) => ((a.sequence ?? 999) - (z.sequence ?? 999)) || String(a.created_at).localeCompare(String(z.created_at)));
+            elements.status.innerText = appState.lessons.length ? `${appState.lessons.length} LESSONS · THEY UNLOCK IN ORDER INSIDE THIS BRANCH ONLY` : '';
+            updateBreadcrumbs();
+            renderDashboard();
+        } catch (e) { console.error(e); elements.status.innerText = 'DB ERROR'; }
+    }
+
+    function appendBranchTools() {
+        if (!canEditPath(appState.currentPath)) return;
+        const btn = document.createElement('button');
+        btn.style.cssText = 'width:100%; margin:15px 0 0;';
+        btn.innerText = '＋ ADD EXISTING LESSONS';
+        btn.onclick = showLooseLessons;
+        elements.container.appendChild(btn);
+    }
+
+    async function showLooseLessons() {
+        elements.container.innerHTML = 'LOADING...';
+        const { data } = await supabaseClient.from('lessons').select('id,title,owner_code,content').is('branch_id', null);
+        const loose = (data || []).filter(l => !l.owner_code || l.owner_code === appState.accessCode);
+        elements.container.innerHTML = `<div style="margin:10px 0; color:#666;">Lessons that are not in any branch yet (for example, new ones from the Lesson Studio). Tap one to add it to <strong>${esc(appState.currentBranch.title)}</strong>.</div>`;
+        if (loose.length === 0) elements.container.innerHTML += `<div style="padding:25px; text-align:center; border:3px dashed #ccc;">Nothing to add.</div>`;
+        loose.forEach(l => {
+            const c = (typeof l.content === 'string') ? JSON.parse(l.content) : l.content;
+            const b = document.createElement('button');
+            b.className = 'lesson-btn path-card';
+            b.innerHTML = `<strong>${esc(l.title)}</strong><span class="path-sub">${esc(c?.meta?.level || '')} · ${(c?.links || []).length} items</span>`;
+            b.onclick = async () => {
+                b.disabled = true;
+                const nextSeq = Math.max(0, ...appState.lessons.map(x => x.sequence ?? 0), ...appState.pathLessons.filter(x => x.branch_id === appState.currentBranch.id).map(x => x.sequence ?? 0)) + 1;
+                await supabaseClient.from('lessons').update({ branch_id: appState.currentBranch.id, sequence: nextSeq }).eq('id', l.id);
+                b.remove();
+                appState.pathLessons.push({ id: l.id, branch_id: appState.currentBranch.id, title: l.title, sequence: nextSeq });
+            };
+            elements.container.appendChild(b);
+        });
+        const done = document.createElement('button');
+        done.style.cssText = 'width:100%; margin:15px 0 0; background:black; color:white;';
+        done.innerText = '✓ DONE';
+        done.onclick = fetchBranchLessons;
+        elements.container.appendChild(done);
+    }
+
+    function openPathForm(path = null, note = '') {
+        appState.editingPath = path;
+        document.getElementById('pf-heading').innerText = path ? 'EDIT GOAL' : 'NEW PATH';
+        document.getElementById('pf-note').innerText = note;
+        document.getElementById('pf-title').value = path?.title || '';
+        document.getElementById('pf-outcome').value = path?.outcome || '';
+        document.getElementById('pf-date').value = path?.target_date || '';
+        document.getElementById('pf-reason').value = path?.reason || '';
+        document.getElementById('pf-branches').value = '';
+        document.getElementById('pf-branches-wrap').style.display = path ? 'none' : 'block';
+        document.getElementById('pf-delete').style.display = (path && isMyPath(path)) ? 'block' : 'none';
+        navigateTo('path-form-view');
+    }
+
+    async function savePathForm() {
+        const title = document.getElementById('pf-title').value.trim();
+        if (!title) { alert('Give your path a name.'); return; }
+        const fields = {
+            title,
+            outcome: document.getElementById('pf-outcome').value.trim() || null,
+            target_date: document.getElementById('pf-date').value || null,
+            reason: document.getElementById('pf-reason').value.trim() || null,
+            updated_at: new Date().toISOString()
+        };
+        const saveBtn = document.getElementById('pf-save');
+        saveBtn.disabled = true;
+        try {
+            let path = appState.editingPath;
+            if (path) {
+                const { error } = await supabaseClient.from('paths').update(fields).eq('id', path.id);
+                if (error) throw error;
+                Object.assign(path, fields);
+            } else {
+                const { data, error } = await supabaseClient.from('paths').insert([{ ...fields, owner_code: appState.accessCode, share_code: newShareCode() }]).select().single();
+                if (error) throw error;
+                path = data;
+                const names = document.getElementById('pf-branches').value.split('\n').map(t => t.trim()).filter(Boolean);
+                if (names.length) {
+                    const { error: be } = await supabaseClient.from('branches').insert(names.map((t, i) => ({ path_id: path.id, title: t, position: i })));
+                    if (be) throw be;
+                }
+            }
+            await loadHome();
+            history.replaceState({ view: 'home-view' }, '', '#home');
+            await openPath(path);
+        } catch (e) { alert('Could not save: ' + (e.message || e)); }
+        finally { saveBtn.disabled = false; }
+    }
+
+    async function deletePath() {
+        const p = appState.editingPath;
+        if (!p || !confirm(`Delete the path "${p.title}"?\n\nIts lessons are not deleted. They move to "Add existing lessons".`)) return;
+        await supabaseClient.from('paths').delete().eq('id', p.id);
+        await loadHome();
+        history.replaceState({ view: 'home-view' }, '', '#home');
+        document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+        document.getElementById('home-view').classList.add('active');
+    }
+
+    async function addBranch() {
+        const title = (prompt('Branch name (one skill, e.g. Excel):') || '').trim();
+        if (!title) return;
+        await supabaseClient.from('branches').insert([{ path_id: appState.currentPath.id, title, position: appState.currentBranches.length }]);
+        await openPath(appState.currentPath, { noNav: true });
+    }
+
+    async function renameBranch(b) {
+        const title = (prompt('New branch name:', b.title) || '').trim();
+        if (!title || title === b.title) return;
+        await supabaseClient.from('branches').update({ title }).eq('id', b.id);
+        b.title = title;
+        renderPath();
+    }
+
+    async function sharePath() {
+        const p = appState.currentPath;
+        if (!p.share_code) {
+            p.share_code = newShareCode();
+            await supabaseClient.from('paths').update({ share_code: p.share_code }).eq('id', p.id);
+        }
+        const url = location.origin + location.pathname + '#share=' + p.share_code;
+        try { await navigator.clipboard.writeText(url); alert('Share link copied:\n' + url + '\n\nAnyone who opens it gets their own copy to follow.'); }
+        catch { prompt('Copy this share link:', url); }
+    }
+
+    async function followPath() {
+        const src = appState.currentPath;
+        if (!confirm(`Add "${src.title}" to your paths?\n\nYou get your own copy with your own progress.`)) return;
+        try {
+            const { data: np, error } = await supabaseClient.from('paths').insert([{
+                owner_code: appState.accessCode, title: src.title, outcome: src.outcome, target_date: null, reason: null,
+                share_code: newShareCode(), source_path_id: src.id }]).select().single();
+            if (error) throw error;
+            for (const b of appState.currentBranches) {
+                const { data: nb, error: be } = await supabaseClient.from('branches').insert([{ path_id: np.id, title: b.title, description: b.description, position: b.position }]).select().single();
+                if (be) throw be;
+                const { data: ls } = await supabaseClient.from('lessons').select('*').eq('branch_id', b.id);
+                const copies = (ls || []).map(l => ({ title: l.title, content: l.content, sequence: l.sequence, Level: l.Level, owner_code: appState.accessCode, branch_id: nb.id }));
+                if (copies.length) { const { error: le } = await supabaseClient.from('lessons').insert(copies); if (le) throw le; }
+            }
+            await loadHome();
+            history.replaceState({ view: 'home-view' }, '', '#home');
+            await openPath(np);
+            openPathForm(np, 'Added. Now make it yours: set your own date and your own reason.');
+        } catch (e) { alert('Could not add this path: ' + (e.message || e)); }
     }
 
     async function loadLesson(lesson, mode = 'learn') {
@@ -2233,8 +2616,8 @@
     }
     
     window.exitDrill = () => {
-        fetchFilteredLessons(); 
-        history.back(); 
+        fetchBranchLessons();
+        history.back();
     };
 
     // --- EVENTS ---
@@ -2251,6 +2634,11 @@
         };
         
         elements.changeLangBtn.onclick = () => history.back();
+        document.getElementById('path-back-btn').onclick = () => history.back();
+        document.getElementById('new-path-btn').onclick = () => openPathForm(null);
+        document.getElementById('pf-cancel').onclick = () => history.back();
+        document.getElementById('pf-save').onclick = savePathForm;
+        document.getElementById('pf-delete').onclick = deletePath;
         document.getElementById('back-btn').onclick = () => history.back();
         
         // NEW: Logout Button
