@@ -8,6 +8,9 @@ import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
 const MODEL = "claude-opus-5-5";
 const MAX_SOURCE_CHARS = 60_000;
+const MAX_FILES = 10;
+const MAX_FILE_CHARS = 28_000_000; // base64 characters across all files (about 20 MB of files)
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -76,6 +79,8 @@ type Body = {
   branch_title?: string;
   path_outcome?: string;
   style?: "standard" | "listening" | "picture";
+  // Uploaded sources: PDFs (already cut to the chosen pages) and page photos, base64
+  files?: { kind?: "pdf" | "image"; media_type?: string; data?: string; name?: string }[];
   // Revise mode: change an existing draft
   instruction?: string;
   draft?: { title?: string; items?: { prompt?: string; answer?: string; note?: string; distractors?: string[] }[] };
@@ -101,6 +106,17 @@ Deno.serve(async (req: Request) => {
   if (topic.length > 2000) return reply(400, { error: "The topic is too long. Put long text in Sources." });
   if (sources.length > MAX_SOURCE_CHARS) {
     return reply(400, { error: `Sources are too long (${sources.length} characters, max ${MAX_SOURCE_CHARS}). Paste the key parts only.` });
+  }
+
+  const files = (body.files || []).filter((f) => f && typeof f.data === "string" && f.data.length > 0);
+  if (files.length > MAX_FILES) return reply(400, { error: `Too many files (max ${MAX_FILES}).` });
+  if (files.reduce((n, f) => n + f.data!.length, 0) > MAX_FILE_CHARS) {
+    return reply(400, { error: "The files are too big together (max about 20 MB). Choose fewer pages." });
+  }
+  for (const f of files) {
+    if (f.kind === "pdf" ? f.media_type !== "application/pdf" : !IMAGE_TYPES.includes(f.media_type || "")) {
+      return reply(400, { error: `Unsupported file: ${f.name || "file"}. Use PDF, JPEG, PNG, GIF or WebP.` });
+    }
   }
 
   // Prefer ANTHROPIC_API_KEY; otherwise use any secret whose value is a Claude API key.
@@ -145,9 +161,17 @@ Deno.serve(async (req: Request) => {
       "Return the whole lesson. Keep every item the request does not touch exactly as it is, in the same order. Follow the item rules for anything you add or change.");
   }
 
-  const content = sources
+  if (files.length) lines.push("The attached files are the learner's sources. Use them as reference material, like the sources text.");
+  const promptText = sources
     ? `<sources>\n${sources}\n</sources>\n\n${lines.join("\n")}`
     : lines.join("\n");
+  // Files first, then the instructions
+  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [
+    ...files.map((f): Anthropic.Beta.Messages.BetaContentBlockParam => f.kind === "pdf"
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: f.data! }, title: (f.name || "source.pdf").slice(0, 200) }
+      : { type: "image", source: { type: "base64", media_type: f.media_type as "image/jpeg" | "image/png" | "image/gif" | "image/webp", data: f.data! } }),
+    { type: "text", text: promptText },
+  ];
 
   const client = new Anthropic({ apiKey });
   let response;

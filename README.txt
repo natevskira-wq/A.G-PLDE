@@ -59,6 +59,8 @@ Reviews (spaced repetition)
 - Passing a due review at 90%+ grows the gap; below 90% shrinks it.
 
 Lesson maker
+- Sources: paste text, or add files: PDFs (choose the pages to send), photos of
+  pages (shrunk on the device) and text files. Claude reads them directly.
 - Create with AI: topic, optional sources, lesson kind (knowledge or language),
   style (Standard, Listening, Picture) and number of items.
 - Edit with AI: say what to change; untouched items stay as they are.

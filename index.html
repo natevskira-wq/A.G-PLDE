@@ -193,6 +193,9 @@
         .media-slot.has { border-style: solid; border-color: black; }
         .media-slot img { height: 36px; max-width: 60px; object-fit: cover; }
         .media-slot .x { color: #c00; margin-left: 4px; }
+        .file-chip { border: 2px solid black; padding: 8px 10px; margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+        .file-chip .fname { font-weight: bold; flex: 1; min-width: 140px; word-break: break-all; }
+        .file-chip input { width: 150px; padding: 6px; font-size: 15px; border: 2px solid black; }
         .ai-item { border: var(--border); padding: 12px; margin: 15px 0; }
         .ai-item .ai-item-head { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 6px; }
         .ai-item label { display: block; font-size: 12px; font-weight: bold; color: #666; margin: 8px 0 2px; text-transform: uppercase; }
@@ -442,6 +445,10 @@
             <label class="form-label" for="ai-sources">Step 3 · Your sources (optional)</label>
             <div class="form-help">Paste notes, an article or a chapter. Two or three good sources beat twenty. The AI builds the lesson only from what you paste.</div>
             <textarea id="ai-sources" style="min-height: 140px;"></textarea>
+            <button id="ai-add-files" type="button" style="width: 100%; margin: 8px 0 0;">📎 ADD FILES (PDF, PHOTOS, TEXT)</button>
+            <input type="file" id="ai-file-input" multiple accept=".pdf,.txt,.md,.csv,image/*" style="display: none;">
+            <div id="ai-files"></div>
+            <div class="form-help" style="margin-top: 6px;">For a PDF, type the PDF pages to use (for example 7-8, 147). Sending only the pages you need is faster and cheaper.</div>
             <label class="form-label" for="ai-mode">Kind of lesson</label>
             <select id="ai-mode">
                 <option value="general">Knowledge or skill</option>
@@ -832,6 +839,7 @@
         currentBranch: null, pendingShare: null, editingPath: null,
         aiDraft: null, aiBusy: false, editingLesson: null,
         sharedBranch: null, sharedLessons: [], pendingBranchShare: null,
+        aiFiles: [],
         // REVIEW MODE (recall only, no rereading)
         inReviewMode: false, reviewQueue: [], reviewIndex: 0,
         reviewMissed: [], reviewRequeued: [], reviewWasDue: false,
@@ -1907,6 +1915,9 @@
         document.getElementById('ai-redo').onclick = () => { if (appState.editingLesson) { appState.aiDraft = null; history.back(); } else showAiForm(); };
         document.getElementById('ai-apply').onclick = applyAiEdit;
         setupSettingsPanel();
+        const fileInput = document.getElementById('ai-file-input');
+        document.getElementById('ai-add-files').onclick = () => { fileInput.value = ''; fileInput.click(); };
+        fileInput.onchange = () => addAiFiles([...fileInput.files]);
         document.getElementById('ai-save').onclick = saveAiLesson;
         document.getElementById('ai-add-item').onclick = () => {
             appState.aiDraft.items.push({ prompt: '', answer: '', note: '', distractors: ['', ''] });
@@ -2036,6 +2047,99 @@
         };
     }
 
+    // ---- Source files: PDFs (cut to chosen pages), page photos, text files ----
+    const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+    let pdfLibPromise = null;
+    function loadPdfLib() {
+        if (window.PDFLib) return Promise.resolve(window.PDFLib);
+        if (!pdfLibPromise) pdfLibPromise = new Promise((resolve, reject) => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+            sc.onload = () => resolve(window.PDFLib);
+            sc.onerror = () => { pdfLibPromise = null; reject(new Error('Could not load the PDF tool. Check your connection.')); };
+            document.head.appendChild(sc);
+        });
+        return pdfLibPromise;
+    }
+    function parsePages(text, max) {
+        const out = [];
+        for (const part of String(text || '').split(/[,; ]+/).filter(Boolean)) {
+            const m = part.match(/^(\d+)(?:-(\d+))?$/);
+            if (!m) throw new Error(`"${part}" is not a page or range. Use e.g. 7-8, 147`);
+            let a = parseInt(m[1]), b = m[2] ? parseInt(m[2]) : a;
+            if (a > b) [a, b] = [b, a];
+            for (let i = a; i <= b; i++) if (i >= 1 && i <= max && !out.includes(i - 1)) out.push(i - 1);
+        }
+        return out;
+    }
+    function blobToBase64(blob) {
+        return new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result).split(',')[1]);
+            r.onerror = () => reject(r.error);
+            r.readAsDataURL(blob);
+        });
+    }
+    async function shrinkImage(file) {
+        const url = URL.createObjectURL(file);
+        try {
+            const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+            const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+            return { kind: 'image', media_type: 'image/jpeg', data: await blobToBase64(blob), name: file.name, bytes: blob.size };
+        } finally { URL.revokeObjectURL(url); }
+    }
+    async function preparePdf(f) {
+        let blob = f.file;
+        if (f.pages && f.pages.trim()) {
+            const PDFLib = await loadPdfLib();
+            const src = await PDFLib.PDFDocument.load(await f.file.arrayBuffer(), { ignoreEncryption: true });
+            const idx = parsePages(f.pages, src.getPageCount());
+            if (!idx.length) throw new Error(`${f.name}: none of those pages exist (the PDF has ${src.getPageCount()} pages).`);
+            const out = await PDFLib.PDFDocument.create();
+            (await out.copyPages(src, idx)).forEach(pg => out.addPage(pg));
+            blob = new Blob([await out.save()], { type: 'application/pdf' });
+        }
+        return { kind: 'pdf', media_type: 'application/pdf', data: await blobToBase64(blob), name: f.name, bytes: blob.size };
+    }
+    async function prepareAiFiles() {
+        const out = [];
+        for (const f of appState.aiFiles) out.push(f.kind === 'pdf' ? await preparePdf(f) : await shrinkImage(f.file));
+        const total = out.reduce((n, x) => n + x.bytes, 0);
+        if (total > MAX_UPLOAD_BYTES) throw new Error(`The files are ${(total / 1048576).toFixed(1)} MB together (max 20 MB). Choose fewer pages.`);
+        return out.map(({ bytes, ...rest }) => rest);
+    }
+    function renderAiFiles() {
+        const wrap = document.getElementById('ai-files');
+        wrap.innerHTML = '';
+        appState.aiFiles.forEach((f, i) => {
+            const chip = document.createElement('div');
+            chip.className = 'file-chip';
+            chip.innerHTML = `<span>${f.kind === 'pdf' ? '📄' : '🖼'}</span><span class="fname">${esc(f.name)} <span style="font-weight:normal; color:#666;">${(f.file.size / 1048576).toFixed(1)} MB</span></span>
+                ${f.kind === 'pdf' ? '<input type="text" placeholder="PDF pages, e.g. 7-8" aria-label="Pages to use">' : ''}
+                <span class="tiny-link" style="margin:0;">✕ REMOVE</span>`;
+            const inp = chip.querySelector('input');
+            if (inp) { inp.value = f.pages || ''; inp.oninput = () => { f.pages = inp.value; }; }
+            chip.querySelector('.tiny-link').onclick = () => { appState.aiFiles.splice(i, 1); renderAiFiles(); };
+            wrap.appendChild(chip);
+        });
+    }
+    async function addAiFiles(list) {
+        const box = document.getElementById('ai-sources');
+        for (const file of list) {
+            const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+            const isImage = file.type.startsWith('image/');
+            if (isPdf || isImage) { appState.aiFiles.push({ name: file.name, kind: isPdf ? 'pdf' : 'image', file, pages: '' }); continue; }
+            if (file.size > 2 * 1024 * 1024) { alert(`${file.name} is too big for a text file.`); continue; }
+            const text = await file.text();
+            box.value = (box.value.trim() ? box.value.trim() + '\n\n' : '') + `--- ${file.name} ---\n` + text.trim();
+        }
+        renderAiFiles();
+    }
+
     function showAiForm() {
         document.getElementById('ai-form').style.display = 'block';
         document.getElementById('ai-preview').style.display = 'none';
@@ -2050,6 +2154,8 @@
         document.getElementById('ai-save').innerText = 'SAVE TO BRANCH';
         document.getElementById('ai-topic').value = '';
         document.getElementById('ai-sources').value = '';
+        appState.aiFiles = [];
+        renderAiFiles();
         document.getElementById('ai-branch-note').innerHTML = `Adds to <strong>${esc(appState.currentPath.title)} › ${esc(appState.currentBranch.title)}</strong>`;
         showAiForm();
         navigateTo('ai-view');
@@ -2078,8 +2184,12 @@
         const btn = document.getElementById('ai-generate');
         appState.aiBusy = true; btn.disabled = true;
         status.style.color = 'black';
-        status.innerText = '⏳ Claude is writing your lesson. This usually takes 20 to 60 seconds.';
         try {
+            if (appState.aiFiles.length) {
+                status.innerText = '⏳ Preparing your files...';
+                body.files = await prepareAiFiles();
+            }
+            status.innerText = '⏳ Claude is writing your lesson. This usually takes 20 to 60 seconds' + (appState.aiFiles.length ? ', a bit longer with files.' : '.');
             const data = await callGenerator(body);
             const native = mode === 'language' ? document.getElementById('ai-native').value : document.getElementById('ai-content-lang').value;
             const target = mode === 'language' ? document.getElementById('ai-target').value : native;
@@ -2134,7 +2244,9 @@
         status.innerText = '⏳ Claude is changing your lesson...';
         try {
             const before = draft.items.map(it => JSON.stringify([it.prompt, it.answer, it.note, it.distractors]));
+            const files = (!appState.editingLesson && appState.aiFiles.length) ? await prepareAiFiles() : undefined;
             const data = await callGenerator({
+                files,
                 access_code: appState.accessCode,
                 instruction,
                 draft: { title: draft.title, items: draft.items.map(({ prompt, answer, note, distractors }) => ({ prompt, answer, note, distractors })) },
