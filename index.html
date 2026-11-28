@@ -175,6 +175,20 @@
         .rec-box button { margin: 0; font-size: 14px; padding: 10px 12px; min-height: 44px; flex: 1; max-width: 220px; }
         .rec-box .rec-on { background: #c00 !important; color: white !important; border-color: #c00 !important; animation: pulse 1s infinite; }
         .rec-box .rec-msg { font-size: 12px; color: #666; margin-top: 6px; min-height: 16px; }
+        details.settings-panel { border: var(--border); padding: 0 12px; margin: 20px 0; }
+        details.settings-panel summary { font-weight: bold; padding: 14px 0; cursor: pointer; text-transform: uppercase; }
+        .settings-panel fieldset { border: 1px solid #ccc; margin: 0 0 12px; padding: 8px 12px; }
+        .settings-panel legend { font-size: 12px; font-weight: bold; text-transform: uppercase; color: #666; }
+        .settings-panel .chk { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 15px; cursor: pointer; }
+        .settings-panel .chk input { width: 20px; height: 20px; accent-color: black; flex-shrink: 0; }
+        .settings-panel .hint { font-size: 12px; color: #666; margin: -4px 0 6px 30px; }
+        .settings-panel input[type="number"] { width: 70px; padding: 6px; font-size: 16px; border: 2px solid black; }
+        .settings-panel input[type="range"] { width: 100%; accent-color: black; }
+        .media-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+        .media-slot { border: 2px dashed #999; padding: 6px 8px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 6px; background: white; }
+        .media-slot.has { border-style: solid; border-color: black; }
+        .media-slot img { height: 36px; max-width: 60px; object-fit: cover; }
+        .media-slot .x { color: #c00; margin-left: 4px; }
         .ai-item { border: var(--border); padding: 12px; margin: 15px 0; }
         .ai-item .ai-item-head { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 6px; }
         .ai-item label { display: block; font-size: 12px; font-weight: bold; color: #666; margin: 8px 0 2px; text-transform: uppercase; }
@@ -428,6 +442,13 @@
                     <option>A1</option><option>A2</option><option>B1</option><option selected>B2</option><option>C1</option><option>C2</option>
                 </select>
             </div>
+            <label class="form-label" for="ai-style">Lesson style</label>
+            <select id="ai-style">
+                <option value="standard">Standard: read and recall</option>
+                <option value="listening">Listening: hear the prompt, no text</option>
+                <option value="picture">Picture: an image is the prompt</option>
+            </select>
+            <div class="form-help" id="ai-style-help" style="margin-top:6px;"></div>
             <label class="form-label" for="ai-count">Number of items</label>
             <select id="ai-count">
                 <option>5</option><option>8</option><option selected>10</option><option>12</option><option>15</option>
@@ -438,6 +459,48 @@
         <div id="ai-preview" style="display: none;">
             <label class="form-label" for="ai-title">Lesson title</label>
             <input type="text" id="ai-title">
+            <details class="settings-panel" id="ai-settings">
+                <summary>⚙️ Lesson settings</summary>
+                <div class="row-actions" style="margin-top:0;">
+                    <button type="button" data-preset="standard">STANDARD</button>
+                    <button type="button" data-preset="listening">LISTENING</button>
+                    <button type="button" data-preset="picture">PICTURE</button>
+                </div>
+                <fieldset><legend>What you see</legend>
+                    <label class="chk"><input type="checkbox" id="set-show-text"> Show text</label>
+                    <div class="hint">Off = you listen instead (uploaded audio, or the built-in voice), or see the picture/video.</div>
+                    <label class="chk"><input type="checkbox" id="set-show-answer"> Always show the answer text on first look</label>
+                    <div class="hint">Useful for picture lessons. Leave off for pure listening.</div>
+                    <label class="chk"><input type="checkbox" id="set-show-trans"> Show notes</label>
+                    <label class="chk"><input type="checkbox" id="set-show-phon"> Show phonetics</label>
+                    <label class="chk"><input type="checkbox" id="set-hide-resp"> Hide the answer on first look</label>
+                    <div class="hint">For testing yourself on material you already know.</div>
+                </fieldset>
+                <fieldset><legend>Audio</legend>
+                    <label class="chk"><input type="checkbox" id="set-auto-imprint"> Read the prompt aloud on first look</label>
+                    <label class="chk"><input type="checkbox" id="set-auto-drill"> Read the prompt aloud in every drill step</label>
+                </fieldset>
+                <fieldset><legend>Phases</legend>
+                    <label class="chk"><input type="checkbox" id="ph-recognition"> Recognition (pick the answer)</label>
+                    <label class="chk"><input type="checkbox" id="ph-audio"> Listening (pick the answer you hear)</label>
+                    <label class="chk"><input type="checkbox" id="ph-reorder"> Reorder (build the answer)</label>
+                    <label class="chk"><input type="checkbox" id="ph-production"> Production (type or say it)</label>
+                    <label class="chk"><input type="checkbox" id="ph-recall"> Timed recall</label>
+                    <label class="chk"><input type="checkbox" id="ph-boss"> Final boss (everything once more at the end)</label>
+                </fieldset>
+                <fieldset><legend>Order and review</legend>
+                    <label class="chk"><input type="checkbox" id="set-random"> Shuffle items when learning</label>
+                    <label class="chk"><input type="checkbox" id="set-review-shuffle"> Shuffle items in reviews</label>
+                    <div class="hint">Mixed order is harder and makes memory stronger.</div>
+                    <label class="chk"><input type="checkbox" id="set-cumulative"> Cumulative review while learning</label>
+                    <label class="chk" style="margin-left:30px;">every <input type="number" id="set-interval" min="1" max="20"> items</label>
+                </fieldset>
+                <fieldset><legend>Voice answers</legend>
+                    <label for="set-threshold" style="font-size:15px;">Strictness: <strong id="set-threshold-val"></strong></label>
+                    <input type="range" id="set-threshold" min="0.1" max="1" step="0.05">
+                    <div class="hint" style="margin-left:0;">Left = forgiving, right = must match exactly. Typed answers are always checked exactly.</div>
+                </fieldset>
+            </details>
             <div class="goal-box" style="margin-top: 20px;">
                 <div class="goal-label">✨ Edit with AI</div>
                 <div class="form-help" style="margin-top: 4px;">Say what to change. Items you don't mention stay as they are.</div>
@@ -1643,10 +1706,133 @@
         document.getElementById('ai-generate').onclick = generateAiLesson;
         document.getElementById('ai-redo').onclick = () => { if (appState.editingLesson) { appState.aiDraft = null; history.back(); } else showAiForm(); };
         document.getElementById('ai-apply').onclick = applyAiEdit;
+        setupSettingsPanel();
         document.getElementById('ai-save').onclick = saveAiLesson;
         document.getElementById('ai-add-item').onclick = () => {
             appState.aiDraft.items.push({ prompt: '', answer: '', note: '', distractors: ['', ''] });
             renderAiItems();
+        };
+    }
+
+    // ---- Lesson settings (same options as the old Director Console) ----
+    const STYLE_HELP = {
+        standard: 'You read the prompt and recall the answer.',
+        listening: 'Prompts are read aloud and not shown. Upload audio per item, or the built-in voice reads it.',
+        picture: 'You see an image instead of text. After the AI writes the items, upload one image per item.'
+    };
+    function defaultSettings(style = 'standard') {
+        const st = {
+            show_text: true, show_answer_text: false, show_translation: true, show_phonetic: false, hide_imprint_response: false,
+            autoplay_imprint: false, autoplay_drill: false, randomize: false, review_shuffle: true,
+            cumulative: true, cumulative_interval: 3, voice_threshold: 0.5,
+            phases: { recognition: true, audio_match: false, reorder: true, production: true, recall: true, final_boss: true }
+        };
+        if (style === 'listening') {
+            Object.assign(st, { show_text: false, autoplay_imprint: true, autoplay_drill: true });
+            Object.assign(st.phases, { audio_match: true, reorder: false });
+        } else if (style === 'picture') {
+            Object.assign(st, { show_text: false, show_answer_text: true, show_translation: false });
+        }
+        return st;
+    }
+    function settingsFromLesson(c) {
+        const m = c.meta || {}, ph = m.phases || {};
+        const hasAudioStep = (c.links || []).some(l => l.steps && Object.values(l.steps).some(s => s.type === 'audio_match'));
+        return {
+            show_text: m.show_text !== false, show_answer_text: m.show_answer_text === true, show_translation: m.show_translation === true, show_phonetic: m.show_phonetic === true,
+            hide_imprint_response: m.hide_imprint_response === true,
+            autoplay_imprint: m.autoplay_imprint === true, autoplay_drill: m.autoplay_drill === true || m.audio_autoplay === true,
+            randomize: m.randomize === true, review_shuffle: m.review_shuffle !== false,
+            cumulative: ph.cumulative !== false, cumulative_interval: m.cumulative_interval || 3, voice_threshold: m.voice_threshold || 0.5,
+            phases: { recognition: ph.recognition !== false, audio_match: ph.audio_match === true || hasAudioStep, reorder: ph.reorder !== false,
+                      production: ph.production !== false, recall: ph.recall !== false, final_boss: ph.final_boss !== false }
+        };
+    }
+    const SET_MAP = { 'set-show-text': 'show_text', 'set-show-answer': 'show_answer_text', 'set-show-trans': 'show_translation', 'set-show-phon': 'show_phonetic',
+        'set-hide-resp': 'hide_imprint_response', 'set-auto-imprint': 'autoplay_imprint', 'set-auto-drill': 'autoplay_drill',
+        'set-random': 'randomize', 'set-review-shuffle': 'review_shuffle', 'set-cumulative': 'cumulative' };
+    const PH_MAP = { 'ph-recognition': 'recognition', 'ph-audio': 'audio_match', 'ph-reorder': 'reorder',
+        'ph-production': 'production', 'ph-recall': 'recall', 'ph-boss': 'final_boss' };
+    function writeSettingsPanel(st) {
+        for (const [id, k] of Object.entries(SET_MAP)) document.getElementById(id).checked = !!st[k];
+        for (const [id, k] of Object.entries(PH_MAP)) document.getElementById(id).checked = !!st.phases[k];
+        document.getElementById('set-interval').value = st.cumulative_interval;
+        document.getElementById('set-threshold').value = st.voice_threshold;
+        document.getElementById('set-threshold-val').innerText = Number(st.voice_threshold).toFixed(2);
+    }
+    function readSettingsPanel() {
+        const st = { phases: {} };
+        for (const [id, k] of Object.entries(SET_MAP)) st[k] = document.getElementById(id).checked;
+        for (const [id, k] of Object.entries(PH_MAP)) st.phases[k] = document.getElementById(id).checked;
+        st.cumulative_interval = Math.min(20, Math.max(1, parseInt(document.getElementById('set-interval').value) || 3));
+        st.voice_threshold = Math.min(1, Math.max(0.1, parseFloat(document.getElementById('set-threshold').value) || 0.5));
+        document.getElementById('set-threshold-val').innerText = st.voice_threshold.toFixed(2);
+        return st;
+    }
+    function setupSettingsPanel() {
+        const panel = document.getElementById('ai-settings');
+        panel.querySelectorAll('input').forEach(el => { el.oninput = el.onchange = () => { if (appState.aiDraft) appState.aiDraft.settings = readSettingsPanel(); }; });
+        panel.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
+            const st = defaultSettings(b.dataset.preset);
+            writeSettingsPanel(st);
+            if (appState.aiDraft) appState.aiDraft.settings = st;
+        });
+        const styleSel = document.getElementById('ai-style');
+        const help = () => { document.getElementById('ai-style-help').innerText = STYLE_HELP[styleSel.value]; };
+        styleSel.onchange = help; help();
+    }
+
+    // ---- Media uploads (same "media" storage as the old generator) ----
+    const MEDIA_SLOTS = [
+        { key: 'prompt_image', label: '📷 PROMPT IMAGE', accept: 'image/*', max: 10 },
+        { key: 'prompt_audio', label: '🔊 PROMPT AUDIO', accept: 'audio/*', max: 10 },
+        { key: 'prompt_video', label: '🎬 PROMPT VIDEO', accept: 'video/*', max: 50 },
+        { key: 'answer_audio', label: '🔊 ANSWER AUDIO', accept: 'audio/*', max: 10 }
+    ];
+    async function uploadMedia(file) {
+        const safe = file.name.replace(/[^a-zA-Z0-9.]/g, '_').slice(-60);
+        const path = `${appState.accessCode}/${Date.now()}_${safe}`;
+        const { error } = await supabaseClient.storage.from('media').upload(path, file);
+        if (error) throw error;
+        return supabaseClient.storage.from('media').getPublicUrl(path).data.publicUrl;
+    }
+    function mediaRowHtml() {
+        return `<div class="media-row">${MEDIA_SLOTS.map(m => `<span class="media-slot" data-media="${m.key}"></span>`).join('')}</div>
+                <input type="file" style="display:none" data-file="1">`;
+    }
+    function bindMediaRow(card, it) {
+        const fileInput = card.querySelector('[data-file]');
+        let pendingKey = null;
+        const paint = (slot, m) => {
+            const url = it[m.key];
+            slot.classList.toggle('has', !!url);
+            if (!url) { slot.innerHTML = `＋ ${m.label}`; return; }
+            const preview = m.key === 'prompt_image' ? `<img src="${esc(url)}" alt="">` : (m.key === 'prompt_video' ? '🎬' : '▶');
+            slot.innerHTML = `${preview} ${m.label.replace(/^\S+ /, '')} ✓<span class="x" title="Remove">✕</span>`;
+        };
+        card.querySelectorAll('[data-media]').forEach(slot => {
+            const m = MEDIA_SLOTS.find(x => x.key === slot.dataset.media);
+            paint(slot, m);
+            slot.onclick = (e) => {
+                if (e.target.classList.contains('x')) { it[m.key] = null; paint(slot, m); return; }
+                if (it[m.key]) {
+                    if (m.key === 'prompt_image' || m.key === 'prompt_video') window.open(it[m.key], '_blank');
+                    else new Audio(it[m.key]).play().catch(() => {});
+                    return;
+                }
+                pendingKey = m.key; fileInput.accept = m.accept; fileInput.value = ''; fileInput.click();
+            };
+        });
+        fileInput.onchange = async () => {
+            const file = fileInput.files[0];
+            const m = MEDIA_SLOTS.find(x => x.key === pendingKey);
+            if (!file || !m) return;
+            if (file.size > m.max * 1024 * 1024) { alert(`That file is too big (max ${m.max} MB).`); return; }
+            const slot = card.querySelector(`[data-media="${m.key}"]`);
+            slot.innerHTML = '⏳ UPLOADING...';
+            try { it[m.key] = await uploadMedia(file); }
+            catch (e) { alert('Upload failed: ' + (e.message || e)); }
+            paint(slot, m);
         };
     }
 
@@ -1685,7 +1871,8 @@
             target_language: LANG_NAME[document.getElementById('ai-target').value],
             level: document.getElementById('ai-level').value,
             branch_title: appState.currentBranch?.title || '',
-            path_outcome: appState.currentPath?.outcome || ''
+            path_outcome: appState.currentPath?.outcome || '',
+            style: document.getElementById('ai-style').value
         };
         const status = document.getElementById('ai-status');
         const btn = document.getElementById('ai-generate');
@@ -1700,7 +1887,8 @@
                 title: data.title,
                 items: data.items.map(it => ({ ...it, distractors: [it.distractors?.[0] || '', it.distractors?.[1] || ''] })),
                 native: LOCALE[native] || 'en-US', target: LOCALE[target] || 'en-US',
-                level: mode === 'language' ? document.getElementById('ai-level').value : 'General'
+                level: mode === 'language' ? document.getElementById('ai-level').value : 'General',
+                settings: defaultSettings(body.style)
             };
             status.innerText = '';
             showAiPreview();
@@ -1711,6 +1899,9 @@
     }
 
     function showAiPreview() {
+        if (!appState.aiDraft.settings) appState.aiDraft.settings = defaultSettings();
+        writeSettingsPanel(appState.aiDraft.settings);
+        document.getElementById('ai-settings').open = false;
         document.getElementById('ai-title').value = appState.aiDraft.title;
         document.getElementById('ai-instruction').value = '';
         document.getElementById('ai-edit-status').innerText = '';
@@ -1752,7 +1943,14 @@
                 path_outcome: appState.currentPath?.outcome || ''
             });
             draft.title = data.title || draft.title;
-            draft.items = data.items.map(it => ({ ...it, distractors: [it.distractors?.[0] || '', it.distractors?.[1] || ''] }));
+            const oldItems = draft.items;
+            const MEDIA_KEYS = ['prompt_image', 'prompt_audio', 'prompt_video', 'answer_audio', 'phonetic'];
+            draft.items = data.items.map((it, i) => {
+                const prev = oldItems.find(o => o.prompt === it.prompt) || (oldItems[i] && oldItems[i].answer === it.answer ? oldItems[i] : null);
+                const kept = {};
+                if (prev) MEDIA_KEYS.forEach(k => { if (prev[k]) kept[k] = prev[k]; });
+                return { ...kept, ...it, distractors: [it.distractors?.[0] || '', it.distractors?.[1] || ''] };
+            });
             draft.items.forEach(it => { it.changed = !before.includes(JSON.stringify([it.prompt, it.answer, it.note, it.distractors])); });
             const changed = draft.items.filter(it => it.changed).length;
             document.getElementById('ai-title').value = draft.title;
@@ -1773,9 +1971,14 @@
             items: (c.links || []).map(l => {
                 const answer = l.response?.text || '';
                 const opts = (l.steps?.['2_recognition']?.options || []).filter(o => o !== answer);
-                return { prompt: l.trigger?.text || '', answer, note: l.response?.translation || '', distractors: [opts[0] || '', opts[1] || ''] };
+                const url = v => (v && v !== 'placeholder') ? v : null;
+                return { prompt: l.trigger?.text || '', answer, note: l.response?.translation || '', distractors: [opts[0] || '', opts[1] || ''],
+                         phonetic: l.response?.phonetic || '',
+                         prompt_image: url(l.trigger?.image_url), prompt_audio: url(l.trigger?.audio_url), prompt_video: url(l.trigger?.video_url),
+                         answer_audio: url(l.response?.audio_url) };
             }),
-            native: c.meta?.native_language || 'en-US', target: c.meta?.target_language || 'en-US', level: c.meta?.level || 'General'
+            native: c.meta?.native_language || 'en-US', target: c.meta?.target_language || 'en-US', level: c.meta?.level || 'General',
+            settings: settingsFromLesson(c)
         };
         document.getElementById('ai-heading').innerText = '✎ Edit lesson';
         document.getElementById('ai-branch-note').innerHTML = `In <strong>${esc(appState.currentPath.title)} › ${esc(appState.currentBranch.title)}</strong>`;
@@ -1797,43 +2000,53 @@
                 <label>Answer (what you recall)</label><input type="text" data-k="answer">
                 <label>Note (shown when you first learn it)</label><input type="text" data-k="note">
                 <label>Two wrong options (for the multiple-choice step)</label>
-                <div class="ai-wrong"><input type="text" data-d="0"><input type="text" data-d="1"></div>`;
+                <div class="ai-wrong"><input type="text" data-d="0"><input type="text" data-d="1"></div>
+                <label>Phonetic (optional)</label><input type="text" data-k="phonetic">
+                <label>Media (optional)</label>${mediaRowHtml()}`;
             card.querySelectorAll('[data-k]').forEach(el => { el.value = it[el.dataset.k] || ''; el.oninput = () => { it[el.dataset.k] = el.value; }; });
             card.querySelectorAll('[data-d]').forEach(el => { el.value = it.distractors[el.dataset.d] || ''; el.oninput = () => { it.distractors[el.dataset.d] = el.value; }; });
             card.querySelector('[data-del]').onclick = () => { appState.aiDraft.items.splice(i, 1); renderAiItems(); };
+            bindMediaRow(card, it);
             wrap.appendChild(card);
         });
     }
 
     function buildLessonContent(draft, title) {
+        const st = draft.settings || defaultSettings();
+        const ph = st.phases;
         const items = draft.items
-            .map(it => ({ ...it, prompt: it.prompt.trim(), answer: it.answer.trim().replace(/[.!?;:,]+$/, ''), note: (it.note || '').trim() }))
+            .map(it => ({ ...it, prompt: (it.prompt || '').trim(), answer: (it.answer || '').trim().replace(/[.!?;:,]+$/, ''), note: (it.note || '').trim() }))
             .filter(it => it.prompt && it.answer);
         const allAnswers = items.map(it => it.answer);
         const links = items.map(it => {
             const words = it.answer.split(/\s+/).length;
-            let wrong = it.distractors.map(d => (d || '').trim()).filter(d => d && d.toLowerCase() !== it.answer.toLowerCase());
+            let wrong = (it.distractors || []).map(d => (d || '').trim()).filter(d => d && d.toLowerCase() !== it.answer.toLowerCase());
             for (const a of shuffle([...allAnswers])) { if (wrong.length >= 2) break; if (a !== it.answer && !wrong.includes(a)) wrong.push(a); }
+            const opts = shuffle([it.answer, ...wrong.slice(0, 2)]);
+            const longer = Math.max(0, words - 3);
+            const steps = { '1_model': { type: 'imprint', display: ['trigger', 'response', 'translation', 'phonetic', 'image'] } };
+            if (ph.recognition) steps['2_recognition'] = { type: 'multiple_choice', time_limit: 5, options: opts };
+            if (ph.audio_match) steps['2_5_audio_match'] = { type: 'audio_match', time_limit: 10, options: [...opts] };
+            if (ph.reorder) steps['3_reorder'] = { type: 'sentence_reorder', time_limit: 12 + longer * 2 };
+            if (ph.production) steps['4_production'] = { type: 'input_strict', time_limit: 12 + longer * 2, display: ['trigger'] };
+            if (ph.recall) steps['5_timed_recall'] = { type: 'input_strict', time_limit: 6 + longer, display: ['trigger'] };
             return {
-                trigger: { text: it.prompt, audio_url: null, image_url: null },
-                response: { text: it.answer, audio_url: null, translation: it.note, phonetic: '' },
-                steps: {
-                    '1_model': { type: 'imprint', display: ['trigger', 'response', 'translation'] },
-                    '2_recognition': { type: 'multiple_choice', time_limit: 5, options: shuffle([it.answer, ...wrong.slice(0, 2)]) },
-                    '3_reorder': { type: 'sentence_reorder', time_limit: 12 + Math.max(0, words - 3) * 2 },
-                    '4_production': { type: 'input_strict', time_limit: 12 + Math.max(0, words - 3) * 2, display: ['trigger'] },
-                    '5_timed_recall': { type: 'input_strict', time_limit: 6 + Math.max(0, words - 3), display: ['trigger'] }
-                }
+                trigger: { text: it.prompt, audio_url: it.prompt_audio || null, image_url: it.prompt_image || null, video_url: it.prompt_video || null },
+                response: { text: it.answer, audio_url: it.answer_audio || null, translation: it.note, phonetic: (it.phonetic || '').trim() },
+                steps
             };
         });
         return {
             lesson_id: `ai_${Date.now()}`,
             meta: {
                 title, native_language: draft.native, target_language: draft.target, level: draft.level,
-                show_text: true, show_translation: true, show_phonetic: false, strict_mode: true, randomize: false,
-                cumulative_interval: 3, voice_threshold: 0.5,
-                phases: { recognition: true, reorder: true, production: true, recall: true, final_boss: true },
-                audio_autoplay: false, source: 'ai'
+                show_text: st.show_text, show_answer_text: st.show_answer_text, show_translation: st.show_translation, show_phonetic: st.show_phonetic,
+                hide_imprint_response: st.hide_imprint_response,
+                autoplay_imprint: st.autoplay_imprint, autoplay_drill: st.autoplay_drill, audio_autoplay: st.autoplay_drill,
+                strict_mode: true, randomize: st.randomize, review_shuffle: st.review_shuffle,
+                cumulative_interval: st.cumulative_interval, voice_threshold: st.voice_threshold,
+                phases: { ...ph, cumulative: st.cumulative },
+                source: 'ai'
             },
             links
         };
@@ -1842,8 +2055,13 @@
     async function saveAiLesson() {
         const title = document.getElementById('ai-title').value.trim();
         if (!title) { alert('Give the lesson a title.'); return; }
+        appState.aiDraft.settings = readSettingsPanel();
         const content = buildLessonContent(appState.aiDraft, title);
         if (content.links.length === 0) { alert('Every item needs a prompt and an answer.'); return; }
+        if (!content.meta.show_text) {
+            const bare = content.links.filter(l => !l.trigger.image_url && !l.trigger.video_url && !l.trigger.audio_url).length;
+            if (bare && !confirm(`Text is hidden, but ${bare} item${bare === 1 ? ' has' : 's have'} no image, video or audio. Those will be read aloud by the built-in voice instead.\n\nSave anyway?`)) return;
+        }
         const btn = document.getElementById('ai-save');
         btn.disabled = true;
         const editing = appState.editingLesson;
@@ -1851,14 +2069,7 @@
             // keep the lesson's own settings and any audio/images on items whose prompt is unchanged
             const old = editing.content;
             content.lesson_id = old.lesson_id || content.lesson_id;
-            content.meta = { ...(old.meta || {}), title };
-            const byPrompt = new Map((old.links || []).map(l => [l.trigger?.text, l]));
-            content.links.forEach(l => {
-                const o = byPrompt.get(l.trigger.text);
-                if (!o) return;
-                l.trigger = { ...o.trigger, text: l.trigger.text };
-                l.response = { ...o.response, text: l.response.text, translation: l.response.translation };
-            });
+            content.meta = { ...(old.meta || {}), ...content.meta, source: old.meta?.source || 'editor', title };
             try {
                 const { error } = await supabaseClient.from('lessons').update({ title, content }).eq('id', editing.id);
                 if (error) throw error;
@@ -2293,19 +2504,22 @@
         const meta = appState.currentLessonData.meta || {};
         
         // Final visibility logic: Caller request AND Meta setting
-        const textVisible = showText && (meta.show_text !== false);
+        const textVisible = showText && (meta.show_text !== false || (label === 'RESPONSE' && meta.show_answer_text === true));
         const showTrans = meta.show_translation === true;
         const showPhone = meta.show_phonetic === true;
         const hasImage = obj.image_url && obj.image_url !== 'placeholder';
+        const hasVideo = obj.video_url && obj.video_url !== 'placeholder';
+        const videoTag = (h) => `<video src="${obj.video_url}" controls playsinline preload="metadata" style="max-width:100%; max-height:${h}px; border: 2px solid #000; margin-bottom:10px;"></video>`;
 
         let out = '<div style="margin: 15px 0;">';
         if (label) out += `<div style="font-size:12px; letter-spacing:2px; margin-bottom:5px;">${label}</div>`;
 
         const safeText = obj.text ? obj.text.replace(/'/g, "\\'") : "";
 
-        // 1. IMAGE ONLY MODE
-        if (!textVisible && hasImage) {
-             out += `<img src="${obj.image_url}" style="max-width:100%; max-height:300px; border: 2px solid #000; margin-bottom:10px;">`;
+        // 1. IMAGE / VIDEO ONLY MODE
+        if (!textVisible && (hasImage || hasVideo)) {
+             if (hasVideo) out += videoTag(300);
+             if (hasImage) out += `<img src="${obj.image_url}" style="max-width:100%; max-height:300px; border: 2px solid #000; margin-bottom:10px;">`;
         }
         // 2. AUDIO ONLY MODE (No Text, No Image)
         else if (!textVisible && !hasImage) {
@@ -2320,6 +2534,7 @@
             if (hasImage) {
                 out += `<img src="${obj.image_url}" style="max-width:100%; max-height:200px; margin-top:10px;">`;
             }
+            if (hasVideo) out += videoTag(240);
         }
 
         if (translation && showTrans) out += `<div class="translation-text">${translation}</div>`;
@@ -2858,8 +3073,9 @@
         const intervalMs = (SRS_INTERVALS[level - 1] || 1) * ONE_DAY_MS;
         appState.reviewWasDue = !entry.lastPlayed || (Date.now() - entry.lastPlayed) > intervalMs;
 
-        const weak = shuffle(links.filter(l => missedBefore.has(l.trigger.text)));
-        const rest = shuffle(links.filter(l => !missedBefore.has(l.trigger.text)));
+        const mix = (arr) => (appState.currentLessonData.meta?.review_shuffle === false) ? arr : shuffle(arr);
+        const weak = mix(links.filter(l => missedBefore.has(l.trigger.text)));
+        const rest = mix(links.filter(l => !missedBefore.has(l.trigger.text)));
         appState.reviewQueue = [...weak, ...rest];
         appState.reviewIndex = 0;
         appState.reviewMissed = [];
