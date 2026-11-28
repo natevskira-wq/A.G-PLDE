@@ -410,6 +410,21 @@
         <div id="branches-container"></div>
     </div>
 
+    <!-- SHARED BRANCH PREVIEW -->
+    <div id="branch-share-view" class="view">
+        <div class="header-bar">
+            <button id="bs-back-btn" class="settings-btn">← BACK</button>
+        </div>
+        <div style="font-size:12px; letter-spacing:1px; color:#666;">SHARED BRANCH</div>
+        <h1 id="bs-title" style="text-transform: uppercase; border-bottom: 3px solid black; padding-bottom: 10px; margin: 5px 0 0;"></h1>
+        <div id="bs-info" class="form-help" style="margin-top:10px;"></div>
+        <div id="bs-lessons"></div>
+        <label class="form-label" for="bs-path">Add it to which path?</label>
+        <select id="bs-path"></select>
+        <div class="form-help" style="margin-top:6px;">The same skill can serve different goals. You get your own copy with your own progress.</div>
+        <button id="bs-add" style="width:100%; margin:20px 0 0; background:black; color:white;">＋ ADD BRANCH</button>
+    </div>
+
     <!-- AI LESSON MAKER -->
     <div id="ai-view" class="view">
         <div class="header-bar">
@@ -812,6 +827,7 @@
         paths: [], library: [], currentPath: null, currentBranches: [], pathLessons: [],
         currentBranch: null, pendingShare: null, editingPath: null,
         aiDraft: null, aiBusy: false, editingLesson: null,
+        sharedBranch: null, sharedLessons: [], pendingBranchShare: null,
         // REVIEW MODE (recall only, no rereading)
         inReviewMode: false, reviewQueue: [], reviewIndex: 0,
         reviewMissed: [], reviewRequeued: [], reviewWasDue: false,
@@ -930,6 +946,13 @@
         populateLanguageSelectors();
         const shareMatch = location.hash.match(/^#share=([A-Za-z0-9_-]+)/);
         if (shareMatch) appState.pendingShare = shareMatch[1];
+        const branchMatch = location.hash.match(/^#branch=([A-Za-z0-9_-]+)/);
+        if (branchMatch) appState.pendingBranchShare = branchMatch[1];
+        // A branch link pasted into the address bar while already logged in
+        window.addEventListener('hashchange', () => {
+            const m = location.hash.match(/^#branch=([A-Za-z0-9_-]+)/);
+            if (m && appState.accessCode) openSharedBranch(m[1]);
+        });
         
         // Auto-Login Logic
         const sessionCode = sessionStorage.getItem('PLDE_CODE');
@@ -1094,6 +1117,7 @@
             await loadHome();
             navigateTo('home-view');
             if (appState.pendingShare) { const code = appState.pendingShare; appState.pendingShare = null; openSharedPath(code); }
+            else if (appState.pendingBranchShare) { const code = appState.pendingBranchShare; appState.pendingBranchShare = null; openSharedBranch(code); }
         } catch (e) { elements.loginStatus.innerText = "SYSTEM ERROR"; elements.loginBtn.disabled = false; }
     }
     
@@ -1491,7 +1515,7 @@
         elements.pathActions.innerHTML = '';
         const action = (label, fn, dark) => { const b = document.createElement('button'); b.innerText = label; b.onclick = fn; if (dark) { b.style.background = 'black'; b.style.color = 'white'; } elements.pathActions.appendChild(b); };
         if (canEdit) { action('✎ EDIT GOAL', () => openPathForm(p)); action('＋ BRANCH', addBranch); }
-        if (mine) action('🔗 SHARE', sharePath);
+        if (mine) action('🔗 ADD FROM LINK', addBranchFromLink);
         if (!mine && !lib) action('＋ ADD TO MY PATHS', followPath, true);
 
         elements.branchesContainer.innerHTML = '';
@@ -1516,6 +1540,10 @@
                 rn.className = 'tiny-link'; rn.innerText = '✎ RENAME';
                 rn.onclick = (e) => { e.stopPropagation(); renameBranch(b); };
                 btn.appendChild(rn);
+                const sh = document.createElement('span');
+                sh.className = 'tiny-link'; sh.style.marginLeft = '14px'; sh.innerText = '🔗 SHARE';
+                sh.onclick = (e) => { e.stopPropagation(); shareBranch(b); };
+                btn.appendChild(sh);
                 const del = document.createElement('span');
                 del.className = 'tiny-link'; del.style.marginLeft = '14px'; del.innerText = '🗑 DELETE';
                 del.onclick = (e) => { e.stopPropagation(); deleteBranch(b, lessons.length); };
@@ -1671,6 +1699,90 @@
         await supabaseClient.from('branches').update({ title }).eq('id', b.id);
         b.title = title;
         renderPath();
+    }
+
+    // ---- Branch sharing: a skill can serve many goals ----
+    function branchLink(code) { return location.origin + location.pathname + '#branch=' + code; }
+
+    async function shareBranch(b) {
+        if (!b.share_code) {
+            const code = newShareCode();
+            const { error } = await supabaseClient.from('branches').update({ share_code: code }).eq('id', b.id);
+            if (error) { alert('Could not create a link: ' + error.message); return; }
+            b.share_code = code;
+        }
+        const url = branchLink(b.share_code);
+        try { await navigator.clipboard.writeText(url); alert(`Link to the branch "${b.title}" copied:\n${url}\n\nWhoever opens it can add this branch, with its lessons, to one of their own paths.`); }
+        catch { prompt('Copy this link to the branch:', url); }
+    }
+
+    function parseBranchCode(text) {
+        const t = (text || '').trim();
+        const m = t.match(/#branch=([A-Za-z0-9_-]+)/) || t.match(/^([A-Za-z0-9_-]{6,})$/);
+        return m ? m[1] : null;
+    }
+
+    async function addBranchFromLink() {
+        const input = prompt('Paste the branch link (or its code):');
+        if (input === null) return;
+        const code = parseBranchCode(input);
+        if (!code) { alert('That does not look like a branch link. It should contain "#branch=".'); return; }
+        openSharedBranch(code, appState.currentPath.id);
+    }
+
+    async function openSharedBranch(code, targetPathId = null) {
+        const { data } = await supabaseClient.from('branches').select('*').eq('share_code', code);
+        const branch = (data || [])[0];
+        if (!branch) { alert('This branch link does not work any more.'); return; }
+        const { data: ls } = await supabaseClient.from('lessons').select('id,title,sequence,created_at,content').eq('branch_id', branch.id);
+        appState.sharedBranch = branch;
+        appState.sharedLessons = (ls || []).sort((a, z) => ((a.sequence ?? 999) - (z.sequence ?? 999)) || String(a.created_at).localeCompare(String(z.created_at)));
+        if (!appState.paths.length) await loadHome();
+
+        document.getElementById('bs-title').innerText = branch.title;
+        const n = appState.sharedLessons.length;
+        document.getElementById('bs-info').innerText = `${n} lesson${n === 1 ? '' : 's'}`;
+        document.getElementById('bs-lessons').innerHTML = appState.sharedLessons.map((l, i) => {
+            const c = (typeof l.content === 'string') ? JSON.parse(l.content) : l.content;
+            return `<div style="padding:8px 0; border-bottom:1px solid #ddd;"><strong>${i + 1}. ${esc(l.title)}</strong> <span style="color:#666; font-size:13px;">· ${(c?.links || []).length} items</span></div>`;
+        }).join('');
+        const sel = document.getElementById('bs-path');
+        sel.innerHTML = appState.paths.map(p => `<option value="${p.id}">${esc(p.title)}</option>`).join('') + `<option value="__new">＋ New path…</option>`;
+        sel.value = targetPathId || (appState.paths[0]?.id ?? '__new');
+        if (history.state?.view === 'home-view' || location.hash.startsWith('#branch=')) history.replaceState({ view: 'home-view' }, '', '#home');
+        navigateTo('branch-share-view');
+    }
+
+    async function addSharedBranch() {
+        const src = appState.sharedBranch;
+        if (!src) return;
+        const btn = document.getElementById('bs-add');
+        btn.disabled = true;
+        try {
+            let pathId = document.getElementById('bs-path').value;
+            let path = appState.paths.find(p => p.id === pathId);
+            if (pathId === '__new') {
+                const title = (prompt('Name of the new path:', 'My Learning Path') || '').trim();
+                if (!title) { btn.disabled = false; return; }
+                const { data, error } = await supabaseClient.from('paths').insert([{ owner_code: appState.accessCode, title, share_code: newShareCode() }]).select().single();
+                if (error) throw error;
+                path = data;
+            }
+            const { data: existing } = await supabaseClient.from('branches').select('id').eq('path_id', path.id);
+            const { data: nb, error: be } = await supabaseClient.from('branches').insert([{
+                path_id: path.id, title: src.title, description: src.description, position: (existing || []).length, source_branch_id: src.id
+            }]).select().single();
+            if (be) throw be;
+            const { data: full } = await supabaseClient.from('lessons').select('*').eq('branch_id', src.id);
+            const copies = (full || []).map(l => ({ title: l.title, content: l.content, sequence: l.sequence, Level: l.Level, owner_code: appState.accessCode, branch_id: nb.id }));
+            if (copies.length) { const { error: le } = await supabaseClient.from('lessons').insert(copies); if (le) throw le; }
+            appState.sharedBranch = null;
+            await loadHome();
+            history.replaceState({ view: 'home-view' }, '', '#home');
+            await openPath(appState.paths.find(p => p.id === path.id) || path);
+            if (pathId === '__new') openPathForm(appState.currentPath, `Added "${src.title}". Now define this path: your outcome, date and reason.`);
+        } catch (e) { alert('Could not add the branch: ' + (e.message || e)); }
+        finally { btn.disabled = false; }
     }
 
     async function sharePath() {
@@ -3285,6 +3397,8 @@
         document.getElementById('pf-save').onclick = savePathForm;
         document.getElementById('pf-delete').onclick = deletePath;
         setupAiMaker();
+        document.getElementById('bs-back-btn').onclick = () => history.back();
+        document.getElementById('bs-add').onclick = addSharedBranch;
         document.getElementById('back-btn').onclick = () => history.back();
         
         // NEW: Logout Button

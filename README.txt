@@ -32,7 +32,9 @@ FEATURES
 Learning paths
 - A path holds your outcome, target date and reason, and contains branches.
 - Branches never block each other; lessons only unlock in order inside a branch.
-- Share a path with a link (#share=CODE). Others get their own copy and progress.
+- Share a branch (a skill) with a link (#branch=CODE). The same skill can serve
+  different goals, so whoever opens the link adds the branch and its lessons to one
+  of their own paths, with their own progress. Inside a path: Add from link.
 - Library: public paths (no owner) visible to everyone.
 
 Drills (per lesson)
@@ -72,8 +74,8 @@ Voice:    Web Speech API (speech recognition + text-to-speech) with a Korean
 Tables
 - user_profiles  access_code, role, device_1, device_2, progress (jsonb)
                  progress.lessons[lesson_id] = { score, lastPlayed, srsLevel, missed }
-- paths          owner_code (null = library), title, outcome, target_date, reason, share_code
-- branches       path_id, title, position
+- paths          owner_code (null = library), title, outcome, target_date, reason
+- branches       path_id, title, position, share_code, source_branch_id
 - lessons        branch_id, owner_code, title, sequence, content (jsonb: meta + links)
 - ai_generations usage log for the AI (private; only the Edge Function can read it)
 
