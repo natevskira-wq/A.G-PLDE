@@ -170,6 +170,11 @@
         .form-help { font-size: 13px; color: #666; margin-bottom: 6px; }
         textarea, input[type="date"] { width: 100%; box-sizing: border-box; font-family: monospace; font-size: 16px; padding: 12px; border: var(--border); border-radius: 0; background: white; }
         textarea { min-height: 80px; }
+        .rec-box { border-top: 1px dashed #999; margin-top: 15px; padding-top: 12px; text-align: center; }
+        .rec-box .rec-row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+        .rec-box button { margin: 0; font-size: 14px; padding: 10px 12px; min-height: 44px; flex: 1; max-width: 220px; }
+        .rec-box .rec-on { background: #c00 !important; color: white !important; border-color: #c00 !important; animation: pulse 1s infinite; }
+        .rec-box .rec-msg { font-size: 12px; color: #666; margin-top: 6px; min-height: 16px; }
         .ai-item { border: var(--border); padding: 12px; margin: 15px 0; }
         .ai-item .ai-item-head { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 6px; }
         .ai-item label { display: block; font-size: 12px; font-weight: bold; color: #666; margin: 8px 0 2px; text-transform: uppercase; }
@@ -946,6 +951,7 @@
             if (confirm("Quit Lesson? Progress will be lost.")) {
                 appState.isDrillActive = false;
                 stopTimer();
+                cleanupRecorder();
                 if(appState.isListening && appState.speechRecognition) appState.speechRecognition.stop();
                 if (window.speechSynthesis) window.speechSynthesis.cancel();
             } else {
@@ -1943,6 +1949,7 @@
     }
 
     function renderStep() {
+        cleanupRecorder();
         stopTimer(); resetInput(); appState.isShowingCorrectAnswer = false;
         elements.phaseLabel.classList.remove('cumulative-warning');
         elements.autoPlayStatus.style.display = 'none'; 
@@ -2043,7 +2050,8 @@
             html += renderMedia(link.response, 'RESPONSE', meta.target_language, link.response.translation, link.response.phonetic, true);
         }
         
-        elements.stage.innerHTML = html;
+        elements.stage.innerHTML = html + recorderHtml();
+        setupRecorder(link, meta);
         elements.submitBtn.innerText = "READY";
         
         // Default State: Enabled
@@ -2069,6 +2077,78 @@
             setTimeout(unlockUI, 4000); // Safety Timeout
             speak(link.trigger.text, meta.native_language, unlockUI, true);
         }
+    }
+
+    // --- IMPRINT RECORDER: record yourself, replay, compare. Kept in memory only. ---
+    const recState = { recorder: null, stream: null, url: null, chunks: [], stopTimer: null };
+
+    function recorderHtml() {
+        if (!navigator.mediaDevices || !window.MediaRecorder) return '';
+        return `<div class="rec-box">
+            <div class="rec-row">
+                <button id="rec-btn" type="button">🎙 RECORD ME</button>
+                <button id="rec-play" type="button" disabled>▶ PLAY MINE</button>
+                <button id="rec-model" type="button">🔊 MODEL</button>
+            </div>
+            <div class="rec-msg" id="rec-msg">Say the answer, then compare it with the model.</div>
+        </div>`;
+    }
+
+    function cleanupRecorder() {
+        clearTimeout(recState.stopTimer);
+        try { if (recState.recorder && recState.recorder.state !== 'inactive') { recState.recorder.onstop = null; recState.recorder.stop(); } } catch {}
+        if (recState.stream) recState.stream.getTracks().forEach(t => t.stop());
+        if (recState.url) URL.revokeObjectURL(recState.url);
+        recState.recorder = null; recState.stream = null; recState.url = null; recState.chunks = [];
+    }
+
+    function setupRecorder(link, meta) {
+        const btn = document.getElementById('rec-btn');
+        if (!btn) return;
+        const play = document.getElementById('rec-play');
+        const model = document.getElementById('rec-model');
+        const msg = document.getElementById('rec-msg');
+
+        model.onclick = () => {
+            const url = link.response.audio_url && link.response.audio_url !== 'placeholder' ? link.response.audio_url : null;
+            if (url) new Audio(url).play().catch(() => speak(link.response.text, meta.target_language, null, true));
+            else speak(link.response.text, meta.target_language, null, true);
+        };
+        play.onclick = () => { if (recState.url) new Audio(recState.url).play().catch(() => { msg.innerText = 'Could not play the recording.'; }); };
+
+        const stopRecording = () => { clearTimeout(recState.stopTimer); if (recState.recorder && recState.recorder.state === 'recording') recState.recorder.stop(); };
+
+        btn.onclick = async () => {
+            if (recState.recorder && recState.recorder.state === 'recording') { stopRecording(); return; }
+            if (appState.isListening && appState.speechRecognition) appState.speechRecognition.stop();
+            try {
+                if (!recState.stream) recState.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (e) {
+                msg.innerText = 'Microphone blocked. Allow it in your browser settings to record.';
+                return;
+            }
+            if (!document.body.contains(btn)) { cleanupRecorder(); return; } // moved on while asking for permission
+            recState.chunks = [];
+            const rec = new MediaRecorder(recState.stream);
+            recState.recorder = rec;
+            rec.ondataavailable = (e) => { if (e.data && e.data.size) recState.chunks.push(e.data); };
+            rec.onstop = () => {
+                if (recState.url) URL.revokeObjectURL(recState.url);
+                recState.url = URL.createObjectURL(new Blob(recState.chunks, { type: rec.mimeType || 'audio/webm' }));
+                recState.stream.getTracks().forEach(t => t.stop());
+                recState.stream = null;
+                btn.classList.remove('rec-on');
+                btn.innerText = '🎙 RECORD AGAIN';
+                play.disabled = false;
+                msg.innerText = 'Play yours, then the model. Not saved anywhere.';
+                new Audio(recState.url).play().catch(() => {});
+            };
+            rec.start();
+            btn.classList.add('rec-on');
+            btn.innerText = '⏹ STOP';
+            msg.innerText = 'Recording... (stops by itself after 15 seconds)';
+            recState.stopTimer = setTimeout(stopRecording, 15000);
+        };
     }
 
     function renderAudioMatch(link, step) {
