@@ -839,6 +839,7 @@
         selectedAudioOption: null,
         allLessonsMeta: [], 
         isDrillActive: false,
+        drillSession: 0, // bumps when a drill starts or is quit; stale callbacks check it
         isDrillComplete: false // NEW
     };
 
@@ -1039,11 +1040,7 @@
         }
         if (appState.isDrillActive && !appState.isDrillComplete) {
             if (confirm("Quit Lesson? Progress will be lost.")) {
-                appState.isDrillActive = false;
-                stopTimer();
-                cleanupRecorder();
-                if(appState.isListening && appState.speechRecognition) appState.speechRecognition.stop();
-                if (window.speechSynthesis) window.speechSynthesis.cancel();
+                endDrill();
             } else {
                 history.pushState({ view: 'drill-view' }, "", "#drill");
                 return;
@@ -2346,6 +2343,7 @@
             appState.passedLinks = []; appState.finalBossQueue = [];
             
             // --- STATE UPDATES ---
+            appState.drillSession++;
             appState.isDrillActive = true; 
             appState.isDrillComplete = false; // Reset Safe Passage Flag
             // ---------------------
@@ -2998,7 +2996,7 @@
             if(!appState.passedLinks.some(pl=>pl.trigger.text===l.trigger.text)) appState.passedLinks.push(l);
         }
 
-        setTimeout(() => {
+        drillLater(() => {
             if(appState.inReviewMode) { appState.isAnswered=false; elements.feedback.innerText=""; nextReviewStep(); }
             else if(appState.inCumulativeMode) { appState.isAnswered=false; elements.feedback.innerText=""; nextCumulativeStep(); }
             else if(appState.inFinalBossMode) { appState.isAnswered=false; elements.feedback.innerText=""; nextFinalBossStep(); }
@@ -3014,7 +3012,7 @@
         elements.feedback.style.color='red';
         elements.feedback.innerText="FAIL";
         
-        setTimeout(()=>{ appState.currentStepKey='1_model'; renderStep(); }, 1000);
+        drillLater(()=>{ appState.currentStepKey='1_model'; renderStep(); }, 1000);
     }
 
     function failCumulative() {
@@ -3043,7 +3041,7 @@
                 <div style="margin-top:20px;">RESTARTING CHAIN...</div>
             </div>`;
             
-        setTimeout(() => {
+        drillLater(() => {
             document.body.classList.remove('fail-flash');
             appState.cumulativeIndex = 0;
             appState.isShowingCorrectAnswer = false;
@@ -3252,6 +3250,24 @@
         } else renderFinalBossStep();
     }
 
+    // Run fn later only if the same drill is still running (not quit, not a new drill).
+    function drillLater(fn, ms) {
+        const id = appState.drillSession;
+        return setTimeout(() => { if (appState.drillSession === id && appState.isDrillActive) fn(); }, ms);
+    }
+
+    // Stop everything a drill may have running: timers, scheduled steps, speech, mic, recorder.
+    function endDrill() {
+        appState.drillSession++;
+        appState.isDrillActive = false;
+        appState.inReviewMode = false; appState.inCumulativeMode = false; appState.inFinalBossMode = false;
+        appState.isShowingCorrectAnswer = false;
+        stopTimer();
+        cleanupRecorder();
+        if (appState.isListening && appState.speechRecognition) { try { appState.speechRecognition.stop(); } catch {} }
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
     // --- REVIEW MODE: TEST YOURSELF, DO NOT REREAD ---
     // Recall only: no imprint, no multiple choice. Mixed order, missed items first.
     // A miss shows the answer briefly and the item comes back at the end. Nothing restarts.
@@ -3350,7 +3366,7 @@
                 <div style="margin-top:20px; color:#666;">This one comes back at the end.</div>
             </div>`;
 
-        setTimeout(() => {
+        drillLater(() => {
             appState.isShowingCorrectAnswer = false;
             nextReviewStep();
         }, 2500);
@@ -3545,9 +3561,12 @@
     }
 
     function startTimer(sec) {
+        stopTimer();
+        if (!appState.isDrillActive) return;
         appState.timerValue = sec; appState.timerMax = sec;
         elements.timerBar.style.width = '100%';
         appState.timerInterval = setInterval(() => {
+            if (!appState.isDrillActive) { stopTimer(); return; }
             appState.timerValue -= 0.1;
             elements.timerBar.style.width = (appState.timerValue/appState.timerMax*100)+'%';
             if(appState.timerValue<=0) {
