@@ -36,7 +36,9 @@ Learning paths
   different goals, so whoever opens the link adds the branch and its lessons to one
   of their own paths, with their own progress. Inside a path: Add from link.
 - Library: public paths (no owner) visible to everyone.
-- Path tree: a quiet symbol, not a reward. It grows as lessons are mastered, its
+- Path tree: a quiet symbol, not a reward. A dotted outline shows the tree you
+  planned (it grows as you add lessons); the solid tree is what you have grown
+  (it grows with every mastered lesson and never shrinks when you add more). Its
   leaves pale when reviews are due, and its soil dries when you skip practice.
   No points, streaks or badges: learning the skill is the reward.
 
