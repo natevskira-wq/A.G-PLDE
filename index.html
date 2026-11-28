@@ -155,6 +155,10 @@
 
         /* PATHS & BRANCHES */
         .path-card { text-transform: none; font-weight: normal; }
+        .path-card .card-tree { float: right; width: 56px; height: 56px; margin: -4px -6px 0 10px; }
+        .path-tree { text-align: center; margin: 15px 0 5px; }
+        .path-tree svg { width: 170px; height: 170px; }
+        .path-tree .tree-caption { font-size: 14px; color: #444; max-width: 420px; margin: 4px auto 0; }
         .path-card strong { font-size: 20px; text-transform: uppercase; }
         .path-sub { display: block; font-size: 14px; color: #444; margin-top: 6px; }
         .section-title { border-bottom: 3px solid black; margin: 40px 0 10px; padding-bottom: 6px; font-size: 20px; text-transform: uppercase; }
@@ -824,7 +828,7 @@
         inCumulativeMode: false, inFinalBossMode: false,
         cumulativeQueue: [], finalBossQueue: [], cumulativeIndex: 0,
         // PATHS
-        paths: [], library: [], currentPath: null, currentBranches: [], pathLessons: [],
+        paths: [], library: [], homeLessons: {}, currentPath: null, currentBranches: [], pathLessons: [],
         currentBranch: null, pendingShare: null, editingPath: null,
         aiDraft: null, aiBusy: false, editingLesson: null,
         sharedBranch: null, sharedLessons: [], pendingBranchShare: null,
@@ -1437,6 +1441,59 @@
         return d > 0 ? `${d} day${d === 1 ? '' : 's'} left` : (d === 0 ? 'today' : `${-d} days overdue`);
     }
 
+    // ---- The path tree: a quiet symbol of the path's real state (not a reward) ----
+    function treeState(lessonIds) {
+        const entries = lessonIds.map(id => lessonEntry(id));
+        const total = lessonIds.length;
+        const mastered = entries.filter(e => (e.score || 0) >= 90).length;
+        const due = entries.filter(isDue).length;
+        const last = Math.max(0, ...entries.map(e => e.lastPlayed || 0));
+        const days = last ? Math.floor((Date.now() - last) / ONE_DAY_MS) : null;
+        return {
+            total, growth: total ? mastered / total : 0,
+            health: mastered ? 1 - due / mastered : 1,
+            daysSince: days,
+            moisture: days === null ? 0 : days === 0 ? 1 : days <= 1 ? 0.7 : days <= 3 ? 0.4 : days <= 6 ? 0.2 : 0
+        };
+    }
+
+    function treeSvg(st) {
+        const g = st.growth, ground = 86;
+        const crownFill = st.health > 0.75 ? '#111' : st.health > 0.4 ? '#777' : '#c4c4c4';
+        const soilFill = st.moisture >= 0.7 ? '#222' : st.moisture >= 0.4 ? '#777' : st.moisture > 0 ? '#bbb' : '#e2e2e2';
+        let svg = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`;
+        // soil
+        svg += `<rect x="12" y="${ground}" width="76" height="8" fill="${soilFill}" stroke="#000" stroke-width="1.5"/>`;
+        if (st.moisture < 0.4) svg += `<path d="M24 ${ground + 1} l3 3 l-2 3 M52 ${ground + 1} l-2 4 l3 2 M72 ${ground + 1} l2 3 l-3 3" stroke="#000" stroke-width="1" fill="none"/>`;
+        if (st.total === 0 || g === 0) {
+            // a seed, or a first sprout once something has been practised
+            if (st.daysSince === null) svg += `<ellipse cx="50" cy="${ground - 2}" rx="4" ry="2.6" fill="#000"/>`;
+            else svg += `<path d="M50 ${ground} V${ground - 12}" stroke="#000" stroke-width="2"/><ellipse cx="45" cy="${ground - 13}" rx="5" ry="2.5" transform="rotate(-25 45 ${ground - 13})" fill="${crownFill}" stroke="#000"/><ellipse cx="55" cy="${ground - 15}" rx="5" ry="2.5" transform="rotate(25 55 ${ground - 15})" fill="${crownFill}" stroke="#000"/>`;
+            return svg + `</svg>`;
+        }
+        const trunkH = 18 + g * 28, trunkW = 2.5 + g * 4.5, top = ground - trunkH, r = 9 + g * 15;
+        svg += `<path d="M${50 - trunkW / 2} ${ground} L${50 - trunkW / 4} ${top} L${50 + trunkW / 4} ${top} L${50 + trunkW / 2} ${ground} Z" fill="#000"/>`;
+        // crown: three overlapping circles
+        const cy = top - r * 0.55;
+        const dash = st.health <= 0.4 ? ' stroke-dasharray="3 2"' : '';
+        [[50 - r * 0.55, cy + r * 0.15, r * 0.75], [50 + r * 0.55, cy + r * 0.15, r * 0.75], [50, cy - r * 0.2, r * 0.85]].forEach(([x, y, rr]) => {
+            svg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr.toFixed(1)}" fill="${crownFill}" stroke="#000" stroke-width="1.5"${dash}/>`;
+        });
+        // a few fallen leaves when memory is fading
+        if (st.health <= 0.75) svg += `<ellipse cx="30" cy="${ground - 2}" rx="3" ry="1.4" fill="#999"/><ellipse cx="68" cy="${ground - 2.5}" rx="3" ry="1.4" transform="rotate(20 68 ${ground - 2.5})" fill="#999"/>`;
+        return svg + `</svg>`;
+    }
+
+    function treeCaption(st) {
+        if (st.total === 0) return 'A seed. Add lessons to a branch and start learning.';
+        const size = st.growth === 0 ? (st.daysSince === null ? 'A seed, not planted yet.' : 'A first sprout.')
+            : st.growth < 0.34 ? 'A young sapling.' : st.growth < 0.67 ? 'A growing tree.' : st.growth < 1 ? 'A tall tree, close to the summit.' : 'A full-grown tree: you know the whole path.';
+        const leaves = st.growth === 0 ? '' : st.health === 1 ? ' Its leaves are fresh.' : st.health > 0.4 ? ' Some leaves are fading: reviews are due.' : ' Many leaves are fading: it needs your reviews.';
+        const soil = st.daysSince === null ? '' : st.daysSince === 0 ? ' The soil is moist: you practised today.'
+            : st.daysSince === 1 ? ' The soil is drying: last practice was yesterday.' : ` The soil is dry: no practice for ${st.daysSince} days.`;
+        return size + leaves + soil;
+    }
+
     async function loadHome() {
         elements.homeStatus.innerText = 'LOADING...';
         try {
@@ -1446,6 +1503,18 @@
             ]);
             appState.paths = mine.data || [];
             appState.library = lib.data || [];
+            appState.homeLessons = {};
+            const pathIds = appState.paths.map(p => p.id);
+            if (pathIds.length) {
+                const { data: bs } = await supabaseClient.from('branches').select('id,path_id').in('path_id', pathIds);
+                const byBranch = {};
+                (bs || []).forEach(b => { byBranch[b.id] = b.path_id; appState.homeLessons[b.path_id] = appState.homeLessons[b.path_id] || []; });
+                const bIds = Object.keys(byBranch);
+                if (bIds.length) {
+                    const { data: ls } = await supabaseClient.from('lessons').select('id,branch_id').in('branch_id', bIds);
+                    (ls || []).forEach(l => { const pid = byBranch[l.branch_id]; (appState.homeLessons[pid] = appState.homeLessons[pid] || []).push(l.id); });
+                }
+            }
             elements.homeStatus.innerText = '';
         } catch (e) { console.error(e); elements.homeStatus.innerText = 'DB ERROR'; }
         renderHome();
@@ -1456,7 +1525,8 @@
         btn.className = 'lesson-btn path-card';
         const date = p.target_date ? `<span class="path-sub">🎯 ${esc(p.target_date)} · ${daysLeftText(p.target_date)}</span>` : '';
         const outcome = p.outcome ? `<span class="path-sub">I know it when I can ${esc(p.outcome)}</span>` : '';
-        btn.innerHTML = `<strong>${esc(p.title)}</strong>${outcome}${date}`;
+        const tree = appState.homeLessons[p.id] ? `<span class="card-tree">${treeSvg(treeState(appState.homeLessons[p.id]))}</span>` : '';
+        btn.innerHTML = `${tree}<strong>${esc(p.title)}</strong>${outcome}${date}`;
         btn.onclick = () => openPath(p);
         return btn;
     }
@@ -1506,6 +1576,7 @@
         elements.pathHeader.innerHTML = `
             <div style="font-size:12px; letter-spacing:1px; color:#666;">${tag}</div>
             <h1 style="text-transform:uppercase; border-bottom:3px solid black; padding-bottom:10px; margin:5px 0 0;">${esc(p.title)}</h1>
+            ${(() => { const st = treeState(appState.pathLessons.map(l => l.id)); return `<div class="path-tree">${treeSvg(st)}<div class="tree-caption">${treeCaption(st)}</div></div>`; })()}
             ${(mine || p.outcome || p.reason) ? `<div class="goal-box">
                 <div class="goal-label">I know it when I can</div><div class="goal-text">${outcome}</div>
                 <div class="goal-label">Target date</div><div class="goal-text">${date}</div>
